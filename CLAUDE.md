@@ -2,7 +2,7 @@
 
 Digest Desk is a native Android reader for Ofir's ML Paper Digest. A scheduled Claude task in the cloud writes the digest twice a week: a Spotlight on Monday and an Issue on Thursday, both at 07:46 Asia/Jerusalem.
 
-Ofir reads it on a Galaxy Z Fold 8 Ultra and switches between the cover screen and the inner screen. He is a data scientist and an ML master's student in deep-learning theory, with a strong math background. The project came from a Cowork chat that built the web version (a claude.ai artifact) and a Custom Tab wrapper. **There is no Android app code yet.**
+Ofir reads it on a Galaxy Z Fold 8 Ultra and switches between the cover screen and the inner screen. He is a data scientist and an ML master's student in deep-learning theory, with a strong math background. The project came from a Cowork chat that built the web version (a claude.ai artifact) and a Custom Tab wrapper. The app is under construction; see Status.
 
 ## Read before planning anything
 
@@ -35,6 +35,7 @@ Reference material is in `reference/`. It covers behavior, not design: the old U
 - applicationId `com.ofirpaz.digestdesk`. Debug builds use the suffix `.dev` so both can be installed side by side.
 - minSdk 31. compileSdk and targetSdk are the latest stable.
 - Use a Gradle version catalog (`gradle/libs.versions.toml`). Look up current stable versions; don't trust any version written in these docs.
+- The UI is English-only and left-to-right on purpose: `supportsRtl="false"` in the manifest and `DeskTheme` pins the layout direction. A Hebrew phone otherwise mirrors the layout and misplaces punctuation in English text (seen on the Fold). Revisit if a Hebrew translation is added.
 - Schedule logic runs in `ZoneId.of("Asia/Jerusalem")`. Stored instants are UTC ISO-8601 (`2026-11-05T05:46:00Z`).
 - Kotlin style: official conventions, explicit API visibility in core modules, no `!!` in production code.
 - Commits are small, with messages that say why.
@@ -60,7 +61,7 @@ In Claude's cloud container, Maven Central can answer HTTP 429. A user-level Gra
 ## Status
 
 - [ ] Phase 1: foundation and offline reader (seed data, both screens, sidebar toggle, position continuity)
-  - [~] 1a foundation: project, design system, encrypted vault and database built; 25 unit tests, lint and R8 release build pass. Still to confirm on the Fold: the on-device security self-test.
+  - [x] 1a foundation: project, design system, encrypted vault and database. 30 unit tests, lint and the R8 release build pass. Confirmed on the Fold on 2026-11-01: all 13 on-device self-test checks pass, master key in StrongBox.
   - [ ] 1b importer and library
   - [ ] 1c reader
   - [ ] 1d adaptive layouts and sidebar toggle

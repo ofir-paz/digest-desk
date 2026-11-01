@@ -13,6 +13,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 /** How the user wants the app to look. */
 public enum class ThemeMode { System, Light, Dark, Sepia }
@@ -48,12 +50,18 @@ public object DeskTheme {
  *
  * [dynamicColor] (Material You) is off by default so the editorial identity stays. It never applies
  * to Sepia, which is a fixed reading palette. [trueBlack] only affects dark mode.
+ *
+ * [layoutDirection] is left-to-right by default, whatever the phone's language. The app and the
+ * editions are English-only, and a phone set to Hebrew would otherwise mirror the whole layout and
+ * push punctuation to the wrong end of English sentences. Pass [LayoutDirection.Rtl] only once the
+ * app has real right-to-left content.
  */
 @Composable
 public fun DeskTheme(
     mode: ThemeMode = ThemeMode.System,
     dynamicColor: Boolean = false,
     trueBlack: Boolean = false,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -76,6 +84,7 @@ public fun DeskTheme(
         }
 
     CompositionLocalProvider(
+        LocalLayoutDirection provides layoutDirection,
         LocalDeskColors provides palette.toDeskColors(),
         LocalDeskType provides deskTypography(),
     ) {

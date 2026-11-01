@@ -15,11 +15,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +66,27 @@ class ThemeShowcaseTest {
     @Test
     @Config(qualifiers = "w840dp-h900dp-xxhdpi")
     fun innerLight() = shot("inner-light", ThemeMode.Light)
+
+    // What a phone set to Hebrew does to an app that declares supportsRtl: the whole layout direction
+    // arrives as right-to-left. (Robolectric's qualifier alone doesn't, so it is forced here.) The
+    // app's text is English, so the theme must keep it left-to-right.
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun coverSystemSaysRtlDark() {
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                DeskTheme(mode = ThemeMode.Dark) { Showcase() }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/cover-system-says-rtl-dark.png")
+
+        // Text starts at the left padding (24 dp) and the first button sits left of the second.
+        val gist = compose.onNodeWithText("The gist").getBoundsInRoot()
+        assertEquals(24f, gist.left.value, 0.5f)
+        val save = compose.onNodeWithText("Save paper").getBoundsInRoot()
+        val open = compose.onNodeWithText("Open on arXiv").getBoundsInRoot()
+        assertTrue("buttons keep their order", save.left < open.left)
+    }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onRoot() =
         onNode(androidx.compose.ui.test.isRoot())

@@ -8,6 +8,11 @@
         anywhere. Sync adds it in Phase 2.
     -->
 
+    <!--
+        supportsRtl is false because the app and its editions are English-only. A phone set to Hebrew
+        would otherwise mirror the layout and misplace punctuation (seen on a real Fold). Revisit if
+        a Hebrew translation is ever added.
+    -->
     <application
         android:name=".DigestDeskApp"
         android:allowBackup="false"
@@ -17,7 +22,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="${appLabel}"
-        android:supportsRtl="true"
+        android:supportsRtl="false"
         android:theme="@style/Theme.DigestDesk.Splash">
 
         <!--
