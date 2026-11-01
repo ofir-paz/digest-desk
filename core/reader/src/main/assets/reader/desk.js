@@ -40,6 +40,7 @@
 
   function setExtras(e) {
     if (!e || typeof e.id !== 'string') return;
+    if (extras[e.id] && JSON.stringify(extras[e.id]) === JSON.stringify(e)) return;   // nothing new
     extras[e.id] = e;
     if (e.id === loadedId) R._keepPlace(applyExtras);
   }
@@ -382,6 +383,7 @@
       }
       var path = [];
       for (var p = b; p && p !== ed; p = p.parentElement) if (p.hasAttribute('data-b')) path.push(p);
+      if (path.length === current.length && path.every(function (e, k) { return e === current[k]; })) return;   // same paragraph: nothing to restyle
       current.forEach(function (e) { e.classList.remove('lit'); });
       path.forEach(function (e) { e.classList.add('lit'); });
       current = path;

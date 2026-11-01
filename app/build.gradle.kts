@@ -42,6 +42,16 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
+        // Optimised like release (R8, not debuggable), but signed with the debug key and with the dev app id, so it
+        // installs over the dev app and keeps its data. Debug builds scroll noticeably worse; use this one to judge
+        // smoothness.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Digest Desk (dev)"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     buildFeatures {

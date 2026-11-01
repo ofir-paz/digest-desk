@@ -36,6 +36,7 @@ public interface ReaderStore {
     /** Saved papers, quiz answers and feedback for one edition, shaped for the page. */
     public fun observeExtras(id: String): Flow<JsonObject?> = flowOf(null)
     public suspend fun setSaved(editionId: String, pid: String, saved: Boolean) {}
+    public suspend fun flushReadingSync() {}
     public suspend fun answerMcq(editionId: String, quizId: String, question: String, letter: String) {}
     public suspend fun saveDraft(quizId: String, question: String, text: String) {}
     public suspend fun submit(quizId: String) {}
@@ -104,6 +105,7 @@ public class DeskDataReaderStore(private val data: DeskData) : ReaderStore {
         data.user.answerMcq(quizId, question, letter, letter == q.answer, q.concept, questions.size)
     }
 
+    override suspend fun flushReadingSync(): Unit = repo.flushReadingSync()
     override suspend fun saveDraft(quizId: String, question: String, text: String): Unit = data.user.saveDraft(quizId, question, text)
     override suspend fun submit(quizId: String): Unit = data.user.submit(quizId)
 

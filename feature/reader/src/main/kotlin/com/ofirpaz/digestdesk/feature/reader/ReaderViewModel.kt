@@ -65,6 +65,11 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
     /** Reading helper settings. */
     public val helpers: StateFlow<ReadingPrefs> = _helpers.asStateFlow()
 
+    private val _progress = MutableStateFlow(0f)
+
+    /** How far through the edition, live. Separate from [state] so scrolling only redraws what shows it. */
+    public val progress: StateFlow<Float> = _progress.asStateFlow()
+
     init {
         viewModelScope.launch {
             try {
@@ -138,6 +143,7 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
             val near = repository.neighbours(id)
             val anchor = reading?.anchorBlock?.let { ReaderAnchor(it, reading.anchorOffset ?: 0f) }
             lastAnchor = anchor
+            _progress.value = reading?.progress ?: 0f
             _state.update {
                 ReaderUiState(
                     id = id,
@@ -160,7 +166,7 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
     public fun onPosition(p: ReaderEvent.Position) {
         if (p.id != _state.value.id) return
         lastAnchor = ReaderAnchor(p.block, p.offset)
-        _state.update { it.copy(progress = p.progress) }
+        _progress.value = p.progress
         pending = p
         if (saveJob?.isActive == true) return
         saveJob = viewModelScope.launch {
@@ -169,10 +175,13 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
         }
     }
 
-    /** Writes any pending position right away. Call when the screen is leaving or the app is pausing. */
+    /** Writes any pending position right away and queues it for sync. Call when the screen is leaving or the app is pausing. */
     public fun flush() {
         saveJob?.cancel()
-        if (pending != null) viewModelScope.launch { saveNow() }
+        viewModelScope.launch {
+            saveNow()
+            repo().flushReadingSync()
+        }
     }
 
     private suspend fun saveNow() {
@@ -204,6 +213,6 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
     private fun LibraryEdition.toNeighbour() = ReaderNeighbour(id, label, title)
 
     private companion object {
-        const val SAVE_DELAY_MS = 500L
+        const val SAVE_DELAY_MS = 1_500L
     }
 }

@@ -74,7 +74,22 @@ public class EditionRepository internal constructor(
 
     private suspend fun store(r: ReadingEntity) {
         reading.upsert(r)
+        queueReadingSync(r)
+    }
+
+    private suspend fun queueReadingSync(r: ReadingEntity) {
         userData?.writeReading(r.editionId, r.read, r.readAt, r.progress, r.anchorBlock, r.anchorOffset, r.updatedAt)
+    }
+
+    // Positions saved while scrolling are only queued for sync when reading stops (see [flushReadingSync]),
+    // so scrolling never touches more than the one small reading row.
+    private val unsynced = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Queues the latest position of every edition read since the last call, for sync. Call when the reader pauses or leaves. */
+    public suspend fun flushReadingSync() {
+        val ids = unsynced.toList()
+        unsynced.removeAll(ids.toSet())
+        ids.forEach { id -> reading.get(id)?.let { queueReadingSync(it) } }
     }
 
     /** Applies a reading record from the data repo if it is newer than ours. Not queued for push: it came from there. */
@@ -190,7 +205,8 @@ public class EditionRepository internal constructor(
         val p = progress.coerceIn(0f, 1f)
         val crossed = p >= ReadingState.READ_THRESHOLD && (old == null || old.progress < ReadingState.READ_THRESHOLD)
         val nowRead = (old?.read ?: false) || crossed
-        store(
+        unsynced += id
+        reading.upsert(
             ReadingEntity(
                 editionId = id,
                 read = nowRead,

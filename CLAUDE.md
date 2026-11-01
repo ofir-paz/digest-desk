@@ -47,6 +47,7 @@ One-time setup after cloning: `./tools/install-hooks.sh`. It makes git run the s
 | What | Command |
 |---|---|
 | Debug build | `./gradlew :app:assembleDebug` |
+| Optimised build that installs over the dev app (judge smoothness with this one, not debug) | `./gradlew :app:assemblePreview` |
 | Unit tests | `./gradlew testDebugUnitTest` |
 | Lint | `./gradlew lint` |
 | Shrunk release build (R8) | `./gradlew :app:assembleRelease` (unsigned unless `DESK_STORE_FILE` and friends are in `~/.gradle/gradle.properties`) |

@@ -243,8 +243,10 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                 ReaderScreen(
                     editionId = id,
                     store = app::readerStore,
-                    hint = libraryState.months.flatMap { it.editions }.firstOrNull { it.id == id }
-                        ?.let { ReaderHint(it.kicker, it.title, it.progress, it.read) },
+                    // Taken once per edition: the library changes as you read, and the reader needn't hear about it.
+                    hint = remember(id) {
+                        libraryState.months.flatMap { it.editions }.firstOrNull { it.id == id }?.let { ReaderHint(it.kicker, it.title, it.progress, it.read) }
+                    },
                     navigation = if (wide) ReaderNavigation.Sidebar(sidebarVisible, onToggle = { setSidebar(!sidebarVisible) }, onClose = { openId = null })
                     else ReaderNavigation.Back { openId = null },
                     onOpenEdition = { open(it) },

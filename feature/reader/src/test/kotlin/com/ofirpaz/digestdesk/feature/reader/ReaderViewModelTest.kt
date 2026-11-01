@@ -128,11 +128,11 @@ class ReaderViewModelTest {
         vm.onPosition(position(block = 3, progress = 0.1f))
         vm.onPosition(position(block = 5, progress = 0.2f))
         vm.onPosition(position(block = 9, progress = 0.3f))
-        assertEquals("the screen updates immediately", 0.3f, vm.state.value.progress, 0f)
+        assertEquals("the screen updates immediately", 0.3f, vm.progress.value, 0f)
         runCurrent()
         assertTrue("nothing is written yet", store.saves.isEmpty())
 
-        advanceTimeBy(600); runCurrent()
+        advanceTimeBy(1_600); runCurrent()
         assertEquals("one write with the latest values", listOf(listOf<Any>("issue-5", 9, -4f, 0.3f)), store.saves)
         assertEquals(9, vm.lastAnchor!!.block)
     }
@@ -166,7 +166,7 @@ class ReaderViewModelTest {
         val vm = ReaderViewModel { store }
         vm.open("issue-5"); advanceUntilIdle()
         vm.onPosition(position(block = 80, progress = 0.95f))
-        advanceTimeBy(600); runCurrent()
+        advanceTimeBy(1_600); runCurrent()
         assertTrue(vm.state.value.read)
         assertEquals("Marked as read", vm.state.value.message)
         vm.onMessageShown()

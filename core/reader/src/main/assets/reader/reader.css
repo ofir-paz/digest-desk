@@ -320,7 +320,7 @@ mjx-container[jax="SVG"] path[data-c], mjx-container[jax="SVG"] use[data-c] {
 
 :root.tinted,:root.tinted body{background:color-mix(in srgb,var(--tint) var(--tint-k,60%),var(--bg))}
 
-.rl{position:fixed;left:0;right:0;background:var(--bg);opacity:var(--rl-dim,.45);pointer-events:none;display:none;z-index:5;transition:height .08s linear,top .08s linear}
+.rl{position:fixed;left:0;right:0;background:var(--bg);opacity:var(--rl-dim,.45);pointer-events:none;display:none;z-index:5}
 .rl-top{top:0;height:0}.rl-bot{bottom:0;top:100%}
 :root.ruler .rl{display:block}
 :root.tinted .rl{background:color-mix(in srgb,var(--tint) var(--tint-k,60%),var(--bg))}

@@ -35,7 +35,7 @@ class ReaderChromeScreenshotTest {
         val snackbar = remember { SnackbarHostState() }
         ReaderChrome(
             kicker = "ISSUE 5 · THU 29 OCT", title = "How many bits is an invented network?",
-            progress = progress, barVisible = barVisible, read = read,
+            progress = { progress }, barVisible = barVisible, read = read,
             navigation = navigation, actions = ReaderActions({}, {}, {}, {}, {}, {}, {}), helpersOn = true, snackbar = snackbar,
         ) {
             // Stands in for the web page.

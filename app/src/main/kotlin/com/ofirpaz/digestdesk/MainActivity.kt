@@ -44,12 +44,33 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
+        preferFastestRefreshRate()
         val app = application as DigestDeskApp
         setContent {
             val theme by app.theme.collectAsStateWithLifecycle()
             DeskTheme(mode = theme) {
                 AppRoot(app = app, library = library, desk = desk, sidebarShortcut = sidebarShortcut, openRequests = openRequests)
             }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        preferFastestRefreshRate()   // folding moves the app to the other screen, which has its own modes
+    }
+
+    /**
+     * Asks for the screen's fastest refresh rate (120 Hz on the Fold) at its current resolution. Without this
+     * the system may pick a lower rate for the app, which makes scrolling look choppy.
+     */
+    private fun preferFastestRefreshRate() {
+        val d = display ?: return
+        val current = d.mode
+        val best = d.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (window.attributes.preferredDisplayModeId != best.modeId) {
+            window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
         }
     }
 

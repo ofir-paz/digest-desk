@@ -104,7 +104,7 @@ public val ReaderActionRailWidth: Dp = 64.dp
 public fun ReaderChrome(
     kicker: String,
     title: String,
-    progress: Float,
+    progress: () -> Float,
     barVisible: Boolean,
     read: Boolean,
     navigation: ReaderNavigation,
@@ -155,7 +155,7 @@ public fun ReaderChrome(
 private fun TopBar(
     kicker: String,
     title: String,
-    progress: Float,
+    progress: () -> Float,
     read: Boolean,
     navigation: ReaderNavigation,
     actions: ReaderActions,
@@ -186,8 +186,8 @@ private fun TopBar(
                 }
             }
             LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = "${(progress * 100).toInt()} percent read" },
+                progress = { progress().coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = "${(progress() * 100).toInt()} percent read" },
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 drawStopIndicator = {},

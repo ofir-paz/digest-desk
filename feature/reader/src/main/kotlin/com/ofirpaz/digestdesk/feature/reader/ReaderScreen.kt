@@ -82,6 +82,8 @@ import com.ofirpaz.digestdesk.core.reader.ReaderEvent
 import com.ofirpaz.digestdesk.core.reader.ReaderEvents
 import com.ofirpaz.digestdesk.core.reader.ReaderWebView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.runBlocking
 import java.util.Locale
 
@@ -115,6 +117,7 @@ public fun ReaderScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val textSize by vm.textSize.collectAsStateWithLifecycle()
     val helpers by vm.helpers.collectAsStateWithLifecycle()
+    val liveProgress = vm.progress.collectAsStateWithLifecycle()   // read only inside lambdas, so scrolling redraws just the progress line
 
     // The page asks for editions by id; the pages are decrypted into memory on a web view thread.
     val controller = remember { ReaderController(editionHtml = { id -> runBlocking { store().editionHtml(id) } }, debuggable = debuggable) }
@@ -136,7 +139,8 @@ public fun ReaderScreen(
     }
     LaunchedEffect(editionId) {
         try {
-            store().observeExtras(editionId).collect { extras -> extras?.let(controller::setExtras) }
+            // Only real changes reach the page: other writes to the same tables re-emit identical data.
+            store().observeExtras(editionId).distinctUntilChanged().collect { extras -> extras?.let(controller::setExtras) }
         } catch (_: Exception) {
             // Saves and quizzes just don't show; reading still works.
         }
@@ -271,10 +275,16 @@ public fun ReaderScreen(
         BackHandler(enabled = !outlineOpen && !textOpen && !focusOpen) { vm.flush(); navigation.onBack() }
     }
 
-    val minutesLeft = state.minutes?.let { m -> kotlin.math.ceil(m * (1f - state.progress)).toInt() }
+    // Read through derivedStateOf: the screen recomposes when the minute changes, not on every scroll report.
+    val minutesLeft by remember(state.minutes) {
+        derivedStateOf {
+            val p = liveProgress.value
+            state.minutes?.takeIf { p > 0.02f }?.let { m -> kotlin.math.ceil(m * (1f - p)).toInt() }
+        }
+    }
     val kicker = buildString {
         append(state.kicker.ifEmpty { hint?.kicker.orEmpty() })
-        if (minutesLeft != null && state.progress > 0.02f && minutesLeft > 0) append(" · ≈ $minutesLeft min left")
+        minutesLeft?.takeIf { it > 0 }?.let { append(" · ≈ $it min left") }
         if (timerLeft >= 0) append(" · ⏱ ${timerLeft / 60}:${"%02d".format(timerLeft % 60)}")
     }
 
@@ -285,7 +295,7 @@ public fun ReaderScreen(
     ReaderChrome(
         kicker = kicker,
         title = state.title.ifEmpty { hint?.title.orEmpty() },
-        progress = if (state.loading) hint?.progress ?: 0f else state.progress,
+        progress = { if (state.loading) hint?.progress ?: 0f else liveProgress.value },
         barVisible = barVisible || outlineOpen,
         read = if (state.loading) hint?.read ?: false else state.read,
         navigation = nav,

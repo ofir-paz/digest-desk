@@ -153,12 +153,19 @@
   }
 
   // The first block still on screen and where its top edge is. This is what gets saved.
+  // Starts from the last block found and walks, so a scroll frame touches a few blocks, not all of them.
+  function visible(i) { var r = blocks[i].getBoundingClientRect(); return r.height && r.bottom > 4 ? r : null; }
   function firstVisibleBlock() {
-    for (var i = 0; i < blocks.length; i++) {
-      var r = blocks[i].getBoundingClientRect();
-      if (r.height && r.bottom > 4) return { el: blocks[i], i: i, off: r.top };
+    if (!blocks.length) return null;
+    var i = anchor && anchor.i < blocks.length ? anchor.i : 0, r = visible(i);
+    if (r) {
+      while (i > 0 && visible(i - 1)) i--;
+    } else {
+      while (i < blocks.length - 1 && !(r = visible(i))) i++;
+      if (!r) return null;
     }
-    return null;
+    r = visible(i);
+    return r ? { el: blocks[i], i: i, off: r.top } : null;
   }
 
   // Notes where the reader is.
@@ -251,13 +258,20 @@
     });
   }
 
+  // While scrolling, each frame notes only the block (cheap). The exact word at the reading line, which is
+  // what keeps the place through a fold, is noted once scrolling pauses.
+  var idle = 0;
   window.addEventListener('scroll', function () {
     if (frame) return;
     frame = requestAnimationFrame(function () {
       frame = 0;
       if (Date.now() < quietUntil) { report(false); return; }   // our own restore, not the reader scrolling
-      captureAnchor();
+      settle();
+      var found = firstVisibleBlock();
+      if (found) { found.word = null; anchor = found; sizeAtCapture = pageSize(); }
       report(false);
+      clearTimeout(idle);
+      idle = setTimeout(function () { if (Date.now() >= quietUntil) captureAnchor(); }, 120);
     });
   }, { passive: true });
 
