@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 rootProject.name = "digest-desk"
 
 include(":app")
+include(":core:model")
 include(":core:security")
 include(":core:data")
 include(":core:designsystem")

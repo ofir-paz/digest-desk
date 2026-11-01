@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "spotlight-9",
+  "kind": "spotlight",
+  "n": 9,
+  "date": "2026-01-05",
+  "title": "Synthetic spotlight on one imaginary paper",
+  "dek": "Another made-up summary.",
+  "rt": "6 min",
+  "file": "edition.html",
+  "papers": [
+    {"title": "Omega Study Of Nothing", "authors": "Nobody", "lab": "", "url": "https://arxiv.org/abs/2601.00009", "arxiv": "2601.00009", "slot": "FRESH", "field": "Field", "venue": "", "role": "spotlight"}
+  ],
+  "quiz": {"id": "s9", "type": "mcq", "count": 2},
+  "also": [],
+  "dyk": "",
+  "audience": "me",
+  "request": "r1abc",
+  "createdAt": "2026-01-05T06:00:00Z"
+}

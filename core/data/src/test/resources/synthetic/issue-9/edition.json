@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "issue-9",
+  "kind": "issue",
+  "n": 9,
+  "date": "2026-01-01",
+  "title": "Synthetic issue about imaginary models",
+  "dek": "A made-up summary used only by automated tests.",
+  "rt": "7 min · 12 min with all deep sections",
+  "file": "edition.html",
+  "papers": [
+    {"title": "Alpha Paper On Toy Models", "authors": "Nobody, Nemo", "lab": "Imaginary Lab", "url": "https://arxiv.org/abs/2601.00001", "arxiv": "2601.00001", "slot": "FRESH", "field": "Toy theory", "venue": "Imaginary Conf 2026", "role": "deep", "futureField": 1},
+    {"title": "Beta Essay Without Arxiv", "authors": "Nemo", "lab": "", "url": "https://example.org/beta/", "arxiv": "", "slot": "ACCEPTED", "field": "Other field", "venue": "Blog", "role": "deep"},
+    {"title": "Gamma Quick Result", "authors": "Nobody", "lab": "", "url": "https://arxiv.org/abs/2601.00003", "arxiv": "2601.00003", "slot": "FRESH", "field": "Field", "venue": "", "role": "quick"},
+    {"title": "Epsilon Listed But Absent", "authors": "Nobody", "lab": "", "url": "https://arxiv.org/abs/2601.00005", "arxiv": "2601.00005", "slot": "FRESH", "field": "Field", "venue": "", "role": "quick"}
+  ],
+  "quiz": {"id": "q9", "type": "open", "count": 2, "challenge": true},
+  "also": ["also one", "also two"],
+  "dyk": "a fact",
+  "audience": "all",
+  "request": null,
+  "createdAt": "2026-01-01T06:00:00Z"
+}
