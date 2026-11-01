@@ -1,6 +1,7 @@
 package com.ofirpaz.digestdesk.core.data.importer
 
 import com.ofirpaz.digestdesk.core.model.ContractJson
+import com.ofirpaz.digestdesk.core.model.EditionIds
 import com.ofirpaz.digestdesk.core.model.EditionJson
 import com.ofirpaz.digestdesk.core.model.EditionKind
 import com.ofirpaz.digestdesk.core.model.McqOption
@@ -57,6 +58,7 @@ public object EditionParser {
         } catch (e: Exception) {
             return ParseResult.Failure("edition.json is not valid: ${e::class.simpleName}")
         }
+        if (!EditionIds.isValid(meta.id)) return ParseResult.Failure("Invalid edition id")
         val kind = EditionKind.fromWire(meta.kind)
             ?: return ParseResult.Failure("Unknown edition kind '${meta.kind}'")
         return parse(meta, kind, editionHtml)

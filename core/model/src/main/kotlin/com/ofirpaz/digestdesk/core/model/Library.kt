@@ -1,0 +1,66 @@
+package com.ofirpaz.digestdesk.core.model
+
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** Which editions the library shows. "Quiz to do" joins this list when quizzes arrive in Phase 4. */
+public enum class LibraryFilter(public val label: String) {
+    All("All"),
+    Unread("Unread"),
+    Issues("Issues"),
+    Spotlights("Spotlights"),
+}
+
+/** One edition as the library list shows it. */
+public data class LibraryEdition(
+    public val id: String,
+    public val kind: EditionKind,
+    public val number: Int,
+    /** Local date, `YYYY-MM-DD`. */
+    public val date: String,
+    public val title: String,
+    public val dek: String,
+    public val visibleMinutes: Int?,
+    public val fullMinutes: Int?,
+    public val read: Boolean,
+    /** How far through the edition the reader got, from 0.0 to 1.0. */
+    public val progress: Float,
+    /** `"mcq"`, `"open"`, or null when the edition has no quiz. */
+    public val quizType: String?,
+    /** `"all"` or `"me"`. */
+    public val audience: String,
+) {
+    /** For example `Issue 5`. */
+    public val label: String get() = "${kind.label} $number"
+
+    /** `2026-10` for grouping by month. */
+    public val monthKey: String get() = date.take(7)
+}
+
+/** A month heading and its editions, newest first. */
+public data class LibraryMonth(public val key: String, public val title: String, public val editions: List<LibraryEdition>)
+
+public object LibraryGrouping {
+    /** Groups an already-sorted (newest first) list by month, keeping the order. */
+    public fun byMonth(editions: List<LibraryEdition>, locale: Locale = Locale.ENGLISH): List<LibraryMonth> =
+        editions.groupBy { it.monthKey }.map { (key, items) -> LibraryMonth(key, monthTitle(key, locale), items) }
+
+    /** `2026-10` becomes `October 2026`. Falls back to the key itself for anything unexpected. */
+    public fun monthTitle(key: String, locale: Locale = Locale.ENGLISH): String = try {
+        val (year, month) = key.split('-').map { it.toInt() }
+        LocalDate.of(year, month, 1).month.getDisplayName(TextStyle.FULL, locale) + " " + year
+    } catch (_: Exception) {
+        key
+    }
+}
+
+/** What the reader and the outline need to know about an edition (the HTML itself is stored separately). */
+public data class EditionDetail(
+    public val meta: EditionJson,
+    public val kind: EditionKind,
+    public val papers: List<ParsedPaper>,
+    public val outline: List<OutlineItem>,
+    public val blockCount: Int,
+    public val questions: List<ParsedQuestion>,
+)

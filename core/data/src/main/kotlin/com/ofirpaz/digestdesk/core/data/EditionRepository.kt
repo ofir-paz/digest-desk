@@ -1,0 +1,233 @@
+package com.ofirpaz.digestdesk.core.data
+
+import androidx.room.withTransaction
+import com.ofirpaz.digestdesk.core.data.db.DeskDatabase
+import com.ofirpaz.digestdesk.core.data.db.EditionEntity
+import com.ofirpaz.digestdesk.core.data.db.EditionFts
+import com.ofirpaz.digestdesk.core.data.db.LibraryRow
+import com.ofirpaz.digestdesk.core.data.db.OutlineEntity
+import com.ofirpaz.digestdesk.core.data.db.PaperEntity
+import com.ofirpaz.digestdesk.core.data.db.QuestionEntity
+import com.ofirpaz.digestdesk.core.data.db.ReadingEntity
+import com.ofirpaz.digestdesk.core.data.files.EditionFileStore
+import com.ofirpaz.digestdesk.core.data.importer.EditionParser
+import com.ofirpaz.digestdesk.core.model.ContractJson
+import com.ofirpaz.digestdesk.core.model.EditionDetail
+import com.ofirpaz.digestdesk.core.model.EditionKind
+import com.ofirpaz.digestdesk.core.model.LibraryEdition
+import com.ofirpaz.digestdesk.core.model.LibraryFilter
+import com.ofirpaz.digestdesk.core.model.McqOption
+import com.ofirpaz.digestdesk.core.model.OutlineItem
+import com.ofirpaz.digestdesk.core.model.OutlineKind
+import com.ofirpaz.digestdesk.core.model.PaperJson
+import com.ofirpaz.digestdesk.core.model.PaperMatch
+import com.ofirpaz.digestdesk.core.model.ParseResult
+import com.ofirpaz.digestdesk.core.model.ParsedEdition
+import com.ofirpaz.digestdesk.core.model.ParsedPaper
+import com.ofirpaz.digestdesk.core.model.ParsedQuestion
+import com.ofirpaz.digestdesk.core.model.QuestionKind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import java.security.MessageDigest
+import java.time.Instant
+
+/** What happened when one edition was imported. */
+public sealed interface ImportOutcome {
+    public data class Added(public val id: String, public val warnings: List<String>) : ImportOutcome
+    public data class Updated(public val id: String, public val warnings: List<String>) : ImportOutcome
+    public data class Unchanged(public val id: String) : ImportOutcome
+
+    /** Nothing was changed; a previous copy of the edition, if any, is still there. [reason] never contains edition text. */
+    public data class Failed(public val reason: String) : ImportOutcome
+}
+
+/**
+ * Everything the UI knows about editions. It reads only from the local database and files; it never
+ * touches the network. Sync (Phase 2) and folder import feed it through [import].
+ */
+public class EditionRepository internal constructor(
+    private val db: DeskDatabase,
+    private val files: EditionFileStore,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val editions = db.editions()
+    private val reading = db.reading()
+
+    /** The library, newest first, narrowed by [filter] and by [query] (matched against all text). */
+    public fun library(filter: LibraryFilter = LibraryFilter.All, query: String = ""): Flow<List<LibraryEdition>> {
+        val match = SearchQuery.toMatch(query)
+        val hits: Flow<Set<String>?> = if (match == null) flowOf(null) else editions.observeSearchHits(match).map { it.toSet() }
+        return combine(editions.observeLibrary(), hits) { rows, found ->
+            rows.asSequence()
+                .filter { found == null || it.id in found }
+                .mapNotNull { it.toDomain() }
+                .filter { filter.accepts(it) }
+                .toList()
+        }
+    }
+
+    public fun count(): Flow<Int> = editions.observeCount()
+
+    /** Reads, validates and stores one edition. Never throws for bad input; see [ImportOutcome.Failed]. */
+    public suspend fun import(editionJson: String, editionHtml: String): ImportOutcome {
+        val parsed = when (val r = EditionParser.parse(editionJson, editionHtml)) {
+            is ParseResult.Failure -> return ImportOutcome.Failed(r.reason)
+            is ParseResult.Success -> r.edition
+        }
+        val id = parsed.meta.id
+        val hash = sha256(editionJson + "\u0000" + editionHtml)
+        val existing = editions.contentHash(id)
+        if (existing == hash) return ImportOutcome.Unchanged(id)
+
+        try {
+            files.stage(id, editionHtml)
+            db.withTransaction {
+                editions.deletePapers(id)
+                editions.deleteQuestions(id)
+                editions.deleteOutline(id)
+                editions.deleteSearch(id)
+                editions.upsert(parsed.toEntity(editionJson, hash, clock()))
+                editions.insertPapers(parsed.papers.map { it.toEntity(id) })
+                editions.insertQuestions(parsed.questions.map { it.toEntity(id) })
+                editions.insertOutline(parsed.outline.mapIndexed { i, o -> OutlineEntity(id, i, o.title, o.kind.name, o.blockIndex) })
+                editions.insertSearch(parsed.toSearchRow())
+            }
+            files.commit(id)
+        } catch (e: Exception) {
+            files.discard(id)
+            // Only the exception type is reported: messages can echo data.
+            return ImportOutcome.Failed("Could not save the edition (${e::class.simpleName})")
+        }
+        return if (existing == null) ImportOutcome.Added(id, parsed.warnings) else ImportOutcome.Updated(id, parsed.warnings)
+    }
+
+    /** The edition's original HTML, decrypted into memory. Null if the edition isn't stored. */
+    public suspend fun editionHtml(id: String): String? = files.read(id)
+
+    public suspend fun detail(id: String): EditionDetail? {
+        val e = editions.get(id) ?: return null
+        val kind = EditionKind.fromWire(e.kind) ?: return null
+        return EditionDetail(
+            meta = ContractJson.parseEdition(e.rawJson),
+            kind = kind,
+            papers = editions.papers(id).map { it.toDomain() },
+            outline = editions.outline(id).map { OutlineItem(it.title, outlineKind(it.kind), it.blockIndex) },
+            blockCount = e.blockCount,
+            questions = editions.questions(id).map { it.toDomain() },
+        )
+    }
+
+    public suspend fun setRead(id: String, read: Boolean) {
+        val now = Instant.ofEpochMilli(clock()).toString()
+        val old = reading.get(id)
+        reading.upsert(
+            ReadingEntity(
+                editionId = id,
+                read = read,
+                readAt = if (read) (old?.readAt ?: now) else null,
+                progress = if (read) 1f else old?.progress ?: 0f,
+                anchorBlock = old?.anchorBlock,
+                anchorOffset = old?.anchorOffset,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    public suspend fun delete(id: String) {
+        db.withTransaction {
+            editions.deleteSearch(id)
+            editions.delete(id)
+        }
+        files.delete(id)
+    }
+
+    /** Removes every edition and all reading state. Used by "Delete all local data". */
+    public suspend fun deleteEverything() {
+        db.withTransaction {
+            editions.deleteAllSearch()
+            editions.deleteAll()
+            reading.deleteAll()
+        }
+        files.deleteAll()
+    }
+
+    // ---- Mapping ------------------------------------------------------------------------------
+
+    private fun LibraryFilter.accepts(e: LibraryEdition): Boolean = when (this) {
+        LibraryFilter.All -> true
+        LibraryFilter.Unread -> !e.read
+        LibraryFilter.Issues -> e.kind == EditionKind.Issue
+        LibraryFilter.Spotlights -> e.kind == EditionKind.Spotlight
+    }
+
+    private fun LibraryRow.toDomain(): LibraryEdition? {
+        val k = EditionKind.fromWire(kind) ?: return null
+        return LibraryEdition(
+            id = id, kind = k, number = n, date = date, title = title, dek = dek,
+            visibleMinutes = visibleMinutes, fullMinutes = fullMinutes,
+            read = read, progress = progress.coerceIn(0f, 1f), quizType = quizType, audience = audience,
+        )
+    }
+
+    private fun ParsedEdition.toEntity(rawJson: String, hash: String, now: Long) = EditionEntity(
+        id = meta.id, kind = kind.wire, n = meta.n, date = meta.date, title = meta.title, dek = meta.dek,
+        rtText = meta.rt, visibleMinutes = readingTime?.visibleMinutes, fullMinutes = readingTime?.fullMinutes,
+        audience = meta.audience, request = meta.request, createdAt = meta.createdAt,
+        quizId = meta.quiz?.id, quizType = meta.quiz?.type, quizCount = meta.quiz?.count ?: 0,
+        blockCount = blockCount, contentHash = hash, rawJson = rawJson, importedAt = now,
+        warnings = warnings.joinToString("\n"),
+    )
+
+    private fun ParsedEdition.toSearchRow() = EditionFts(
+        editionId = meta.id,
+        title = meta.title,
+        dek = meta.dek,
+        papers = papers.joinToString(" ") { "${it.paper.title} ${it.paper.authors} ${it.paper.lab}" },
+        body = bodyText,
+    )
+
+    private fun ParsedPaper.toEntity(editionId: String) = PaperEntity(
+        editionId = editionId, key = key, title = paper.title, authors = paper.authors, lab = paper.lab,
+        url = paper.url, arxiv = paper.arxiv, slot = paper.slot, field = paper.field, venue = paper.venue,
+        role = paper.role, match = match.name, sectionIndex = sectionIndex, blockIndex = blockIndex,
+    )
+
+    private fun PaperEntity.toDomain() = ParsedPaper(
+        key = key,
+        paper = PaperJson(title, authors, lab, url, arxiv, slot, field, venue, role),
+        match = PaperMatch.entries.firstOrNull { it.name == match } ?: PaperMatch.SectionOnly,
+        sectionIndex = sectionIndex,
+        blockIndex = blockIndex,
+    )
+
+    private fun ParsedQuestion.toEntity(editionId: String) = QuestionEntity(
+        editionId = editionId, quizId = quizId, number = number, kind = kind.name,
+        stemHtml = stemHtml, stemText = stemText,
+        optionsJson = if (options.isEmpty()) "" else optionsToJson(options),
+        answer = answer, concept = concept, whyHtml = whyHtml,
+    )
+
+    private fun QuestionEntity.toDomain() = ParsedQuestion(
+        quizId = quizId, number = number,
+        kind = QuestionKind.entries.firstOrNull { it.name == kind } ?: QuestionKind.Open,
+        stemHtml = stemHtml, stemText = stemText,
+        options = if (optionsJson.isEmpty()) emptyList() else optionsFromJson(optionsJson),
+        answer = answer, concept = concept, whyHtml = whyHtml,
+    )
+
+    private fun outlineKind(name: String) = OutlineKind.entries.firstOrNull { it.name == name } ?: OutlineKind.Other
+
+    private fun optionsToJson(options: List<McqOption>): String =
+        Json.encodeToString(ListSerializer(ListSerializer(String.serializer())), options.map { listOf(it.letter, it.html, it.text) })
+
+    private fun optionsFromJson(text: String): List<McqOption> =
+        Json.decodeFromString(ListSerializer(ListSerializer(String.serializer())), text).map { McqOption(it[0], it[1], it[2]) }
+
+    private fun sha256(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+}

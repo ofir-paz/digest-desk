@@ -107,3 +107,14 @@ public data class ReadingTime(public val visibleMinutes: Int, public val fullMin
         }
     }
 }
+
+/**
+ * Edition IDs arrive from the cloud and become file names, so they are validated before use: letters,
+ * digits, dots, dashes and underscores only, starting with a letter or digit. This rules out `..`,
+ * slashes and anything else that could point outside the app's own folder.
+ */
+public object EditionIds {
+    private val valid = Regex("""[A-Za-z0-9][A-Za-z0-9._-]{0,63}""")
+
+    public fun isValid(id: String): Boolean = valid.matches(id)
+}
