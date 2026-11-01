@@ -27,6 +27,7 @@ import com.ofirpaz.digestdesk.core.model.ParsedPaper
 import com.ofirpaz.digestdesk.core.model.Neighbours
 import com.ofirpaz.digestdesk.core.model.ParsedQuestion
 import com.ofirpaz.digestdesk.core.model.QuestionKind
+import com.ofirpaz.digestdesk.core.model.ReadingRecord
 import com.ofirpaz.digestdesk.core.model.ReadingState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -37,6 +38,9 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.time.Instant
+
+/** How an import of reading state would change things: new records, records replaced because they are newer, and records kept because yours are newer or equal. */
+public data class MergeCounts(public val added: Int, public val replaced: Int, public val kept: Int)
 
 /** What happened when one edition was imported. */
 public sealed interface ImportOutcome {
@@ -168,6 +172,34 @@ public class EditionRepository internal constructor(
         )
         return crossed && old?.read != true
     }
+
+    /** Every reading record, for export. */
+    public suspend fun readingRecords(): List<ReadingRecord> = reading.all().map {
+        ReadingRecord(it.editionId, it.read, it.readAt, it.progress, it.anchorBlock, it.anchorOffset, it.updatedAt)
+    }
+
+    /** What importing [records] would do, without doing it. */
+    public suspend fun previewReading(records: List<ReadingRecord>): MergeCounts = merge(records, apply = false)
+
+    /** Merges imported reading state. For each edition the record with the newer [ReadingRecord.updatedAt] wins. */
+    public suspend fun mergeReading(records: List<ReadingRecord>): MergeCounts = merge(records, apply = true)
+
+    private suspend fun merge(records: List<ReadingRecord>, apply: Boolean): MergeCounts {
+        var added = 0; var replaced = 0; var kept = 0
+        for (r in records) {
+            val mine = reading.get(r.editionId)
+            when {
+                mine == null -> { added++; if (apply) reading.upsert(r.toEntity()) }
+                instantOf(r.updatedAt) > instantOf(mine.updatedAt) -> { replaced++; if (apply) reading.upsert(r.toEntity()) }
+                else -> kept++
+            }
+        }
+        return MergeCounts(added, replaced, kept)
+    }
+
+    private fun instantOf(text: String): Instant = try { Instant.parse(text) } catch (_: Exception) { Instant.EPOCH }
+
+    private fun ReadingRecord.toEntity() = ReadingEntity(editionId, read, readAt, progress.coerceIn(0f, 1f), anchorBlock, anchorOffset, updatedAt)
 
     /** The editions just older and just newer than [id] in the library's order. */
     public suspend fun neighbours(id: String): Neighbours {

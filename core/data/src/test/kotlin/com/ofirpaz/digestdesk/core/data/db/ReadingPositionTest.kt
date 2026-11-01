@@ -130,3 +130,60 @@ class ReadingPositionTest {
         assertEquals(12, repo.readingState("issue-9")!!.anchorBlock)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ReadingMergeTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var db: DeskDatabase
+    private lateinit var repo: EditionRepository
+    private var now = 1_800_000_000_000L
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, DeskDatabase::class.java).allowMainThreadQueries().build()
+        repo = EditionRepository(db, EditionFileStore(File(tmp.root, "editions"), Vault.forTesting())) { now }
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun rec(id: String, at: String, progress: Float = 0.5f, read: Boolean = false) =
+        com.ofirpaz.digestdesk.core.model.ReadingRecord(id, read, null, progress, 10, -3f, at)
+
+    @Test
+    fun `new records are added, newer ones replace, older ones are kept out`() = runBlocking {
+        repo.savePosition("issue-1", 5, 0f, 0.3f)                               // updatedAt = 2027-01-15 (clock)
+        val mine = repo.readingRecords().single().updatedAt
+        val older = rec("issue-1", "2020-01-01T00:00:00Z", 0.9f)
+        val newer = rec("issue-2", "2030-01-01T00:00:00Z")
+        val replace = rec("issue-1", "2099-01-01T00:00:00Z", 0.8f, read = true)
+
+        assertEquals(com.ofirpaz.digestdesk.core.data.MergeCounts(1, 0, 1), repo.previewReading(listOf(older, newer)))
+        assertEquals("a preview changes nothing", 1, repo.readingRecords().size)
+
+        repo.mergeReading(listOf(older, newer))
+        assertEquals("the older record did not overwrite", mine, repo.readingRecords().first { it.editionId == "issue-1" }.updatedAt)
+        assertEquals(2, repo.readingRecords().size)
+
+        assertEquals(com.ofirpaz.digestdesk.core.data.MergeCounts(0, 1, 0), repo.mergeReading(listOf(replace)))
+        assertTrue(repo.readingState("issue-1")!!.read)
+        assertEquals(0.8f, repo.readingState("issue-1")!!.progress, 0f)
+    }
+
+    @Test
+    fun `export then import elsewhere reproduces the reading state`() = runBlocking {
+        repo.savePosition("issue-1", 12, -4f, 0.6f)
+        repo.setRead("issue-2", true)
+        val exported = repo.readingRecords()
+        val other = EditionRepository(
+            Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), DeskDatabase::class.java).allowMainThreadQueries().build(),
+            EditionFileStore(File(tmp.root, "other"), Vault.forTesting()),
+        )
+        other.mergeReading(exported)
+        assertEquals(exported.toSet(), other.readingRecords().toSet())
+    }
+}

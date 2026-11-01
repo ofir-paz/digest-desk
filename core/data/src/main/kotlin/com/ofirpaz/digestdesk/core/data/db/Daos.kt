@@ -96,6 +96,9 @@ internal interface ReadingDao {
     @Query("SELECT * FROM reading WHERE editionId = :id")
     suspend fun get(id: String): ReadingEntity?
 
+    @Query("SELECT * FROM reading ORDER BY editionId")
+    suspend fun all(): List<ReadingEntity>
+
     @Query("SELECT * FROM reading WHERE editionId = :id")
     fun observe(id: String): Flow<ReadingEntity?>
 

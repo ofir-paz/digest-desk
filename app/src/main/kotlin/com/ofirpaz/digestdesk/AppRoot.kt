@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -63,6 +64,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
     // Which edition is open survives rotation and the process being recreated.
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSelfTest by remember { mutableStateOf(false) }
+    var showMyData by remember { mutableStateOf(false) }
     var inspecting by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()   // owned here so the list keeps its place while reading
     val libraryState by library.state.collectAsStateWithLifecycle()
@@ -110,7 +112,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
         onSidebarChange = ::setSidebar,
         sidebar = {
             Row(Modifier.fillMaxSize()) {
-                if (wide) Rail()
+                if (wide) Rail(onYourData = { showMyData = true })
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     LibraryHost(
                         library, listState, selectedId = openId,
@@ -119,6 +121,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
                             if (wide && !pushes) setSidebar(false)   // an overlay gets out of the way once you've chosen
                         },
                         onSelfTest = { showSelfTest = true },
+                        onYourData = { showMyData = true },
                     )
                 }
             }
@@ -147,6 +150,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
     }
 
     inspecting?.let { InspectDialog(app, it) { inspecting = null } }
+    if (showMyData) PersonalDataDialog(app) { showMyData = false }
     if (showSelfTest) {
         AlertDialog(
             onDismissRequest = { showSelfTest = false },
@@ -158,7 +162,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
 }
 
 @Composable
-private fun Rail() {
+private fun Rail(onYourData: () -> Unit) {
     Column(
         Modifier.width(RailWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant)
             .windowInsetsPadding(WindowInsets.systemBars).padding(top = 12.dp),
@@ -172,6 +176,12 @@ private fun Rail() {
             onClick = {},
             icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
             label = { Text("Library") },
+        )
+        NavigationRailItem(
+            selected = false,
+            onClick = onYourData,
+            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+            label = { Text("Your data") },
         )
     }
 }
@@ -197,6 +207,7 @@ private fun LibraryHost(
     selectedId: String?,
     onOpen: (String) -> Unit,
     onSelfTest: () -> Unit,
+    onYourData: () -> Unit,
 ) {
     val state by library.state.collectAsStateWithLifecycle()
 
@@ -217,6 +228,7 @@ private fun LibraryHost(
         listState = listState,
         selectedId = selectedId,
         extraMenu = { dismiss ->
+            DropdownMenuItem(text = { Text("Your data…") }, onClick = { dismiss(); onYourData() })
             if (BuildConfig.DEBUG) {
                 DropdownMenuItem(text = { Text("Security self-test (debug)") }, onClick = { dismiss(); onSelfTest() })
             }

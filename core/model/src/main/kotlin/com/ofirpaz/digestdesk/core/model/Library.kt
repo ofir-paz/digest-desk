@@ -95,3 +95,15 @@ public data class ReadingState(
 
 /** The editions on either side of one, in library order (newest first). */
 public data class Neighbours(public val older: LibraryEdition?, public val newer: LibraryEdition?)
+
+/** One edition's reading state as stored and exported (docs/04: `user/reading/<edition-id>.json`). */
+public data class ReadingRecord(
+    public val editionId: String,
+    public val read: Boolean,
+    public val readAt: String?,
+    public val progress: Float,
+    public val anchorBlock: Int?,
+    public val anchorOffset: Float?,
+    /** UTC ISO-8601. The newer record wins when importing. */
+    public val updatedAt: String,
+)
