@@ -81,12 +81,26 @@ public fun ReaderScreen(
     var barVisible by remember { mutableStateOf(true) }
     var outlineOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    var shellSeen by remember { mutableStateOf(false) }
+    var readyId by remember { mutableStateOf<String?>(null) }
 
     // ---- what to show ----
     LaunchedEffect(editionId) { vm.open(editionId) }
     LaunchedEffect(state.request?.serial) {
         // Ignore a request left over from an earlier visit; only the edition on screen matters.
         state.request?.takeIf { it.id == editionId }?.let { controller.load(it.id, it.anchor, it.nav) }
+    }
+
+    // If the page never reports the edition as ready, say which step stalled rather than leaving a blank screen.
+    LaunchedEffect(state.request?.serial, generation) {
+        val wanted = state.request?.takeIf { it.id == editionId } ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(8_000)
+        if (readyId != wanted.id) {
+            snackbar.showSnackbar(
+                if (shellSeen) "The reader started but couldn't load this edition" else "The reader page didn't start",
+                duration = androidx.compose.material3.SnackbarDuration.Long,
+            )
+        }
     }
 
     // ---- appearance: colours, text size and safe areas go to the page as CSS ----
@@ -127,13 +141,14 @@ public fun ReaderScreen(
                 is ReaderEvent.Position -> vm.onPosition(event)
                 is ReaderEvent.Link -> openWebLink(context, event.url)
                 is ReaderEvent.OpenEdition -> { vm.flush(); onOpenEdition(event.id) }
-                is ReaderEvent.Failed -> snackbar.showSnackbar("Couldn't show this edition")
+                is ReaderEvent.Failed -> snackbar.showSnackbar("Couldn't show this edition (${event.what})")
                 ReaderEvent.RendererGone -> {
                     // The web view's process died. Rebuild it and come back to the same place.
                     state.request?.let { controller.load(it.id, vm.lastAnchor, it.nav) }
                     generation++
                 }
-                is ReaderEvent.Ready, ReaderEvent.ShellReady -> Unit
+                is ReaderEvent.Ready -> readyId = event.id
+                ReaderEvent.ShellReady -> shellSeen = true
             }
         }
     }
