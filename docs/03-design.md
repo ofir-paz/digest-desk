@@ -43,6 +43,7 @@ Start from the existing tokens in `reference/web-desk/css-parts/app.base.css` an
 | accent-soft | `#E2EBF5` | `#1D2B3B` | `#E9DFCB` |
 | chart series s1/s2/s3 | `#2A78D6` `#EB6834` `#1BAF7A` | `#3987E5` `#D95926` `#199E70` | the light values |
 
+- **Contrast adjustments (made in code, 2026-11-01).** `ContrastTest` showed three of the colors above and in the web Desk missed the 4.5:1 text or 3:1 chart minimum, so they were darkened by the smallest passing step. Amber "angle" text `#A86A17` is now `#9C6215` (light and sepia), chart series 3 on light is `#189D6D` instead of `#1BAF7A`, and on sepia series 2 is `#DF6231` and series 3 is `#189D6D`. Dark is unchanged. The source of truth is `Palette.kt`.
 - **Brand:** ink blue `#1E5A96` (the icon's color) on paper.
 - **Dark theme:** dark gray, not pure black. Add an optional "true black" switch for OLED. Reading text in dark is slightly softer than pure white.
 - **Dynamic color** (Material You) is an optional toggle, **off by default**, to keep the editorial identity.
