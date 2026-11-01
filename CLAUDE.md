@@ -52,9 +52,10 @@ One-time setup after cloning: `./tools/install-hooks.sh`. It makes git run the s
 | Install on the Fold | `adb install -r app/build/outputs/apk/debug/app-debug.apk` |
 | On-device security self-test | Open the debug app and tap "Run security self-test" |
 | Safety check | `tools/check-repo-safety.sh` (`--tracked`, `--history`, `--public-review`); its tests: `tools/test-check-repo-safety.sh` |
-| Screenshot tests, baseline profile | not set up yet |
+| Screenshot tests (JVM, no device) | `./gradlew :core:designsystem:recordRoborazziDebug` writes PNGs to `core/designsystem/build/outputs/roborazzi/`. They approximate a phone; they do not replace the Fold. |
+| Baseline profile | not set up yet |
 
-In Claude's cloud container, Maven Central can answer HTTP 429. A user-level Gradle init script (`~/.gradle/init.d`, not in the repo) that tries Google's Maven Central mirror first fixes it.
+In Claude's cloud container, Maven Central can answer HTTP 429. A user-level Gradle init script (`~/.gradle/init.d`, not in the repo) that tries Google's Maven Central mirror first fixes it. Robolectric downloads its own Android runtime, so there also pass `-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/` through `JAVA_TOOL_OPTIONS`.
 
 ## Status
 
