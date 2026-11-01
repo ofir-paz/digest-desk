@@ -36,12 +36,18 @@
   var foot = document.getElementById('foot');
 
   var blocks = [];
-  var anchor = null;          // { el, i, off }: the first block that is still on screen, and where its top is
+  // The reader's place. It has two parts. `el`, `i`, `off`: the first block still on screen and where its top
+  // is (this is what gets saved, because block numbers are stable). `word`: the exact character at the reading
+  // line, which is what keeps the place through a reflow. A block's top edge is no good for that: in the middle
+  // of a long paragraph it is hundreds of pixels off screen, and when the paragraph changes height the text
+  // you were reading moves by a large fraction of a screen.
+  var anchor = null;
+  var sizeAtCapture = { w: 0, h: 0 };
+  var quietUntil = 0;
   var currentId = null;
   var nav = null;
   var loadToken = 0;
   var insets = { top: 0, bottom: 0, left: 0, right: 0 };
-  var lastWidth = 0;
   var lastReport = 0;
   var reportTimer = 0;
   var frame = 0;
@@ -81,7 +87,6 @@
           if (token !== loadToken) return;
           if (opts.anchor) scrollToAnchor(opts.anchor);
           captureAnchor();
-          lastWidth = ed.clientWidth;
           root.classList.remove('is-loading');
           report(true);
           post({ t: 'ready', id: id, blocks: blocks.length });
@@ -121,35 +126,87 @@
 
   // ---- Reading position ---------------------------------------------------------------------
 
-  // The first block whose bottom is below the top of the screen, and where its top edge is (can be negative).
-  function captureAnchor() {
-    for (var i = 0; i < blocks.length; i++) {
-      var r = blocks[i].getBoundingClientRect();
-      if (r.height && r.bottom > 4) {
-        anchor = { el: blocks[i], i: i, off: r.top };
-        return;
-      }
-    }
-    anchor = null;
+  // How far down the screen the reading line is: the upper part, where the eye rests.
+  function probeY() { return Math.min(window.innerHeight * 0.3, 260); }
+
+  // The character at the reading line, or null if that is not text (a chart, a formula).
+  function wordAtReadingLine() {
+    if (!document.caretRangeFromPoint) return null;
+    var r = document.caretRangeFromPoint(Math.round(window.innerWidth / 2), probeY());
+    if (!r || r.startContainer.nodeType !== 3 || !ed.contains(r.startContainer)) return null;
+    var node = r.startContainer, at = r.startOffset, len = node.nodeValue.length;
+    if (!len) return null;
+    var range = document.createRange();
+    if (at < len) { range.setStart(node, at); range.setEnd(node, at + 1); }
+    else { range.setStart(node, len - 1); range.setEnd(node, len); }
+    var rect = range.getBoundingClientRect();
+    return rect.height ? { range: range, top: rect.top } : null;
   }
 
-  // Puts the anchored block back where it was on screen, after anything changed the layout.
+  function pageSize() { return { w: ed.clientWidth, h: window.innerHeight }; }
+
+  // If the page changed size since the place was noted, the text has reflowed and the place has not been put
+  // back yet. Put it back first, so that nothing ever measures "where am I" on a reflowed page.
+  function settle() {
+    if (anchor && (ed.clientWidth !== sizeAtCapture.w || window.innerHeight !== sizeAtCapture.h)) restoreAnchor();
+  }
+
+  // The first block still on screen and where its top edge is. This is what gets saved.
+  function firstVisibleBlock() {
+    for (var i = 0; i < blocks.length; i++) {
+      var r = blocks[i].getBoundingClientRect();
+      if (r.height && r.bottom > 4) return { el: blocks[i], i: i, off: r.top };
+    }
+    return null;
+  }
+
+  // Notes where the reader is.
+  function captureAnchor() {
+    settle();
+    var found = firstVisibleBlock();
+    if (found) found.word = wordAtReadingLine();
+    anchor = found;
+    sizeAtCapture = pageSize();
+  }
+
+  // Puts the reader's place back where it was on screen, after anything changed the layout.
   function restoreAnchor() {
-    if (!anchor || !anchor.el.isConnected) return;
-    var delta = anchor.el.getBoundingClientRect().top - anchor.off;
-    if (Math.abs(delta) > 0.5) window.scrollBy(0, delta);
+    if (!anchor) return;
+    var delta = null;
+    if (anchor.word && anchor.word.range.startContainer.isConnected) {
+      var rect = anchor.word.range.getBoundingClientRect();
+      if (rect.height) delta = rect.top - anchor.word.top;
+    }
+    if (delta === null && anchor.el.isConnected) delta = anchor.el.getBoundingClientRect().top - anchor.off;
+    if (delta !== null && Math.abs(delta) > 0.5) {
+      window.scrollBy(0, delta);
+      // The scroll that follows is ours, not the reader's. Keep the same reference word until they scroll
+      // themselves, otherwise each fold could pick a slightly different word and the place would creep.
+      quietUntil = Date.now() + 150;
+    }
+    // What gets saved follows the page as it is now; the reference word stays.
+    var block = firstVisibleBlock();
+    if (block) { anchor.el = block.el; anchor.i = block.i; anchor.off = block.off; }
+    sizeAtCapture = pageSize();
   }
 
   // Runs a change that can reflow the page (theme, text size, insets) and keeps the reader's place.
+  // Several changes in the same moment (the app sends insets and text size together when you fold) share one
+  // measurement taken before any of them, and one restore after all of them. Measuring again in between would
+  // measure a page that is already half changed.
+  var keeping = null;
   function keepPlace(change) {
-    captureAnchor();
+    if (!keeping) {
+      captureAnchor();
+      keeping = anchor;
+      requestAnimationFrame(function () {
+        anchor = keeping;
+        keeping = null;
+        restoreAnchor();
+        requestAnimationFrame(function () { captureAnchor(); report(false); });
+      });
+    }
     change();
-    var a = anchor;
-    requestAnimationFrame(function () {
-      anchor = a;
-      restoreAnchor();
-      requestAnimationFrame(function () { captureAnchor(); report(false); });
-    });
   }
 
   function scrollToAnchor(a) {
@@ -194,24 +251,23 @@
     if (frame) return;
     frame = requestAnimationFrame(function () {
       frame = 0;
+      if (Date.now() < quietUntil) { report(false); return; }   // our own restore, not the reader scrolling
       captureAnchor();
       report(false);
     });
   }, { passive: true });
 
-  // A width change (fold, unfold, sidebar, rotation) reflows the text. Put the same paragraph back where it was.
+  // A width change (fold, unfold, sidebar, rotation) reflows the text. Put the same words back where they were.
   if (window.ResizeObserver) {
     new ResizeObserver(function () {
-      var w = ed.clientWidth;
-      if (!anchor || Math.abs(w - lastWidth) <= 1) { lastWidth = w; return; }
-      lastWidth = w;
+      if (!anchor || Math.abs(ed.clientWidth - sizeAtCapture.w) <= 1) return;
       requestAnimationFrame(restoreAnchor);
     }).observe(ed);
   }
 
   // Late-arriving fonts can change line breaks; keep the place if that happens after the edition is shown.
   if (document.fonts && document.fonts.addEventListener) {
-    document.fonts.addEventListener('loadingdone', function () { requestAnimationFrame(restoreAnchor); });
+    document.fonts.addEventListener('loadingdone', function () { requestAnimationFrame(function () { restoreAnchor(); }); });
   }
 
   // ---- Taps: links and "Go deeper" -----------------------------------------------------------

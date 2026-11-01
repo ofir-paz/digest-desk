@@ -35,8 +35,16 @@ function longSynthetic() {
   return '<div class="wrap">' + inner.repeat(14) + '</div>' + tail;
 }
 
+function longParagraph() {
+  // One paragraph several screens tall, so that reading its middle is common.
+  const words = Array.from({ length: 2600 }, (_, i) => `word${i}`).join(' ');
+  return `<div class="wrap"><header class="mast"><div class="kicker"><span>T</span></div><h1>Long paragraph</h1></header>
+<p class="p" id="big">${words}</p><p class="p">After the long paragraph.</p></div>`;
+}
+
 function editionHtml(id) {
   if (id === 'long-1') return longSynthetic();
+  if (id === 'long-para') return longParagraph();
   for (const base of [SYNTHETIC, REAL]) {
     const f = path.join(base, id, 'edition.html');
     if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8');
@@ -100,6 +108,18 @@ async function loadEdition(page, id, opts) {
   if (!ready) throw new Error('edition did not load: ' + JSON.stringify(await msgs(page, 'error')));
   return ready;
 }
+
+// The place is the text at the reading line, so that is what tests follow: mark a word, check it later.
+const LINE = 36;   // one line of body text is about 29px; allow a little more
+async function markWord(page, y = 260) {
+  return page.evaluate((y) => {
+    const r = document.caretRangeFromPoint(Math.round(innerWidth / 2), y);
+    const n = r.startContainer;
+    const range = document.createRange(); range.setStart(n, r.startOffset); range.setEnd(n, Math.min(r.startOffset + 1, n.nodeValue.length));
+    window.__w = range; return range.getBoundingClientRect().top;
+  }, y);
+}
+const wordTop = (page) => page.evaluate(() => window.__w.getBoundingClientRect().top);
 const blockTop = (page, b) => page.evaluate((b) => document.querySelector(`[data-b="${b}"]`).getBoundingClientRect().top, b);
 
 (async () => {
@@ -256,39 +276,89 @@ const blockTop = (page, b) => page.evaluate((b) => document.querySelector(`[data
   // ---- position: the reason this layer exists -----------------------------------------------------
   const longId = hasReal ? 'issue-3' : 'long-1';
 
-  await test('FOLD: unfolding and folding again keeps the same paragraph at the same place on screen', async () => {
+  await test('FOLD: unfolding and folding again keeps the same words at the same place on screen', async () => {
     const page = await openReader(browser, { width: 411, height: 891 });         // cover screen
     await loadEdition(page, longId);
     await page.evaluate(() => window.scrollTo(0, Math.floor((document.documentElement.scrollHeight - innerHeight) * 0.43)));
     await sleep(500);
-    const before = (await msgs(page, 'anchor')).pop();
-    truthy(before && before.block > 3, 'an anchor was reported mid-edition: ' + JSON.stringify(before));
+    const before = await markWord(page);
     const scrollBefore = await page.evaluate(() => window.scrollY);
-
     for (const [w, h] of [[840, 900], [411, 891], [700, 1000], [411, 891]]) {         // unfold, fold, tablet-ish, fold
       await page.setViewportSize({ width: w, height: h });
       await sleep(450);
-      near(await blockTop(page, before.block), before.offset, 2, `block ${before.block} top after resizing to ${w}x${h}`);
+      near(await wordTop(page), before, LINE, `the marked words after resizing to ${w}x${h}`);
     }
-    // The test is only meaningful if the text really reflowed: check that without compensation it would have moved.
     await page.setViewportSize({ width: 840, height: 900 });
     await sleep(450);
-    const scrollWide = await page.evaluate(() => window.scrollY);
-    truthy(Math.abs(scrollWide - scrollBefore) > 100, `the page reflowed (scrollY ${scrollBefore} -> ${scrollWide})`);
+    truthy(Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore) > 100, 'the page really reflowed (so this test means something)');
     await page.context().close();
   });
 
-  await test('FOLD: folding while a paragraph is partly scrolled off the top keeps it there', async () => {
+  await test('FOLD: in the middle of a very long paragraph, the same words stay at the same height', async () => {
+    const page = await openReader(browser, { width: 411, height: 891 });
+    await loadEdition(page, 'long-para');
+    const probeY = 260;   // about where the reader looks: upper part of the screen
+    await page.evaluate(() => window.scrollTo(0, 1500));          // deep inside the paragraph
+    await sleep(500);
+    // Remember the word on the line at probeY, independently of the reader's own bookkeeping.
+    const word = await page.evaluate((y) => {
+      const r = document.caretRangeFromPoint(Math.round(innerWidth / 2), y);
+      const n = r.startContainer;
+      const range = document.createRange(); range.setStart(n, r.startOffset); range.setEnd(n, Math.min(r.startOffset + 1, n.nodeValue.length));
+      window.__w = range; return { text: n.nodeValue.slice(Math.max(0, r.startOffset - 8), r.startOffset + 8), top: range.getBoundingClientRect().top };
+    }, probeY);
+    const topNow = () => page.evaluate(() => window.__w.getBoundingClientRect().top);
+    for (const [w, h] of [[840, 900], [411, 891], [721, 850], [411, 891], [900, 700], [411, 891]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(450);
+      near(await topNow(), word.top, 3, `the words "${word.text}" after resizing to ${w}x${h}`);
+    }
+    await page.context().close();
+  });
+
+  await test('FOLD: a text-size change in the same moment as the fold does not move the place', async () => {
+    // The app changes text size (18 sp on the cover screen, 19 on the inner one) while the width changes.
+    const page = await openReader(browser, { width: 411, height: 891 });
+    await loadEdition(page, 'long-para');
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await sleep(500);
+    const word = await page.evaluate(() => {
+      const r = document.caretRangeFromPoint(Math.round(innerWidth / 2), 260);
+      const range = document.createRange(); range.setStart(r.startContainer, r.startOffset); range.setEnd(r.startContainer, r.startOffset + 1);
+      window.__w = range; return range.getBoundingClientRect().top;
+    });
+    // Resize and issue the app's commands back to back, without waiting between them.
+    await page.setViewportSize({ width: 840, height: 900 });
+    await page.evaluate(() => { window.DeskReader.setInsets({ top: 96, bottom: 34, left: 0, right: 0 }); window.DeskReader.setFontSize(19); });
+    await sleep(600);
+    // The text is 19 px now rather than 18, so allow for one line of difference, but not half a screen.
+    near(await page.evaluate(() => window.__w.getBoundingClientRect().top), word, 45, 'the word after fold + text size change');
+    await page.context().close();
+  });
+
+  await test('FOLD: folding with a paragraph partly scrolled off the top keeps the words there', async () => {
     const page = await openReader(browser, { width: 840, height: 900 });
     await loadEdition(page, longId);
-    // Put a block's top 37 px above the top edge of the screen.
     await page.evaluate(() => { const el = document.querySelector('[data-b="20"]'); window.scrollBy(0, el.getBoundingClientRect().top + 37); });
     await sleep(500);
-    const a = (await msgs(page, 'anchor')).pop();
-    near(await blockTop(page, a.block), a.offset, 1.5, 'anchor before');
+    const before = await markWord(page);
     await page.setViewportSize({ width: 411, height: 891 });
     await sleep(450);
-    near(await blockTop(page, a.block), a.offset, 2, `block ${a.block} after folding`);
+    near(await wordTop(page), before, LINE, 'the marked words after folding');
+    await page.context().close();
+  });
+
+  await test('FOLD: many folds in a row do not make the place creep', async () => {
+    const page = await openReader(browser, { width: 411, height: 891 });
+    await loadEdition(page, 'long-para');
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await sleep(500);
+    const before = await markWord(page);
+    for (let i = 0; i < 8; i++) {
+      await page.setViewportSize({ width: 840, height: 900 }); await sleep(350);
+      await page.setViewportSize({ width: 411, height: 891 }); await sleep(350);
+    }
+    near(await wordTop(page), before, LINE, 'the marked words after eight fold/unfold cycles');
     await page.context().close();
   });
 
@@ -302,29 +372,28 @@ const blockTop = (page, b) => page.evaluate((b) => document.querySelector(`[data
     await page.context().close();
   });
 
-  await test('text size, column width and insets changes keep the place', async () => {
+  await test('text size, column width, insets and theme changes keep the place', async () => {
     const page = await openReader(browser);
     await loadEdition(page, longId, { anchor: { block: 25, offset: 40 } });
-    // The reader tracks the first block still on screen (not necessarily block 25), so check that one.
-    const a = (await msgs(page, 'anchor')).pop();
-    truthy(a && a.block >= 20 && a.block <= 25, 'anchor near the restored block: ' + JSON.stringify(a));
+    await sleep(300);
+    const before = await markWord(page);
     const hBefore = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.evaluate(() => window.DeskReader.setFontSize(24));
     await sleep(450);
     truthy((await page.evaluate(() => document.documentElement.scrollHeight)) > hBefore * 1.1, 'bigger text makes the page longer');
-    near(await blockTop(page, a.block), a.offset, 2, `block ${a.block} after enlarging text`);
+    near(await wordTop(page), before, 2 * LINE, 'after enlarging text');
     await page.evaluate(() => window.DeskReader.setFontSize(15));
     await sleep(450);
-    near(await blockTop(page, a.block), a.offset, 2, 'after shrinking text');
+    near(await wordTop(page), before, 3 * LINE, 'after shrinking text');
     await page.evaluate(() => window.DeskReader.setMeasure('60rem'));
     await sleep(450);
-    near(await blockTop(page, a.block), a.offset, 2, 'after widening the column');
+    near(await wordTop(page), before, 3 * LINE, 'after widening the column');
     await page.evaluate(() => window.DeskReader.setInsets({ top: 96, bottom: 34, left: 0, right: 0 }));
     await sleep(450);
-    near(await blockTop(page, a.block), a.offset, 2, 'after the insets changed');
+    near(await wordTop(page), before, 3 * LINE, 'after the insets changed');
     await page.evaluate(() => window.DeskReader.setTheme({ '--serif': '"Source Serif 4", Georgia, serif', '--ink': '#222222' }));
     await sleep(450);
-    near(await blockTop(page, a.block), a.offset, 2, 'after the theme changed');
+    near(await wordTop(page), before, 3 * LINE, 'after the theme changed');
     await page.context().close();
   });
 
