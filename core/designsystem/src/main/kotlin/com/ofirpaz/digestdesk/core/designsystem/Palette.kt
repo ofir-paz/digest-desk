@@ -31,6 +31,10 @@ public class Palette(
     public val warnBg: Int,
     /** Chart series 1 to 3. */
     public val series: List<Int>,
+    /** The rule beside equation boxes and quiz explanations. A line, not text. */
+    public val eqRule: Int,
+    /** Chart gridlines. */
+    public val grid: Int,
     public val isDark: Boolean,
 )
 
@@ -47,6 +51,7 @@ public object Palettes {
         you = 0x2C7550, angle = 0x9C6215,
         ok = 0x2C7550, okBg = 0xE6F2EA, bad = 0xB0412E, badBg = 0xF8E8E4, warn = 0x9A5F12, warnBg = 0xF6EEDF,
         series = listOf(0x2A78D6, 0xEB6834, 0x189D6D),
+        eqRule = 0x8B93B8, grid = 0xE3E6EC,
         isDark = false,
     )
 
@@ -57,6 +62,7 @@ public object Palettes {
         you = 0x6FC593, angle = 0xE2AA5C,
         ok = 0x6FC593, okBg = 0x17291F, bad = 0xE8826F, badBg = 0x311B17, warn = 0xE2AA5C, warnBg = 0x2C2316,
         series = listOf(0x3987E5, 0xD95926, 0x199E70),
+        eqRule = 0x6A7299, grid = 0x2A2F38,
         isDark = true,
     )
 
@@ -70,6 +76,7 @@ public object Palettes {
         you = 0x2C7550, angle = 0x9C6215,
         ok = 0x2C7550, okBg = 0xE6F2EA, bad = 0xB0412E, badBg = 0xF8E8E4, warn = 0x9A5F12, warnBg = 0xF6EEDF,
         series = listOf(0x2A78D6, 0xDF6231, 0x189D6D),
+        eqRule = 0x8B93B8, grid = 0xDCCFB8,
         isDark = false,
     )
 }
@@ -77,7 +84,7 @@ public object Palettes {
 internal fun Palette.copy(bg: Int = this.bg, surface: Int = this.surface, chrome: Int = this.chrome): Palette =
     Palette(
         bg, surface, chrome, ink, muted, faint, rule, accent, onAccent, accentSoft, you, angle,
-        ok, okBg, bad, badBg, warn, warnBg, series, isDark,
+        ok, okBg, bad, badBg, warn, warnBg, series, eqRule, grid, isDark,
     )
 
 /** WCAG 2.x contrast ratio between two 0xRRGGBB colors, from 1.0 (identical) to 21.0 (black on white). */

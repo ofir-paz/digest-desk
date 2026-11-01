@@ -1,0 +1,390 @@
+#!/usr/bin/env node
+/*
+ * Browser tests for the reader page (core/reader/src/main/assets/reader), run in real Chromium, which is
+ * the engine inside Android's WebView. A small local server plays the part of the app's asset loader:
+ * it serves the shell, the fonts and the editions from the same URLs the app uses, and anything else is a failure.
+ *
+ *   NODE_PATH=$(npm root -g) node tools/reader-browser-test/run.cjs [--shots <dir>]
+ *
+ * Needs Playwright with Chromium installed. Uses synthetic editions, and also the owner's real editions
+ * when they exist locally (git-ignored); screenshots of real editions go to --shots only and are never committed.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const ASSETS = path.join(ROOT, 'core/reader/src/main/assets/reader');
+const FONTS = path.join(ROOT, 'core/designsystem/src/main/res/font');
+const SYNTHETIC = path.join(ROOT, 'core/data/src/test/resources/synthetic');
+const REAL = path.join(ROOT, 'seed-data-repo/editions');
+const PARSER = path.join(ROOT, 'core/data/src/main/kotlin/com/ofirpaz/digestdesk/core/data/importer/EditionParser.kt');
+const shotsDir = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
+
+const hasReal = fs.existsSync(REAL) && fs.readdirSync(REAL).length > 0;
+
+// ---- the stand-in for the app's asset loader -----------------------------------------------------------
+function longSynthetic() {
+  // Repeats the synthetic issue's body so there is enough text to scroll through and reflow.
+  const html = fs.readFileSync(path.join(SYNTHETIC, 'issue-9/edition.html'), 'utf8');
+  const start = html.indexOf('<div class="wrap">') + '<div class="wrap">'.length;
+  const end = html.indexOf('</div>\n<svg');
+  const inner = html.slice(start, end);
+  const tail = html.slice(end + '</div>'.length);
+  return '<div class="wrap">' + inner.repeat(14) + '</div>' + tail;
+}
+
+function editionHtml(id) {
+  if (id === 'long-1') return longSynthetic();
+  for (const base of [SYNTHETIC, REAL]) {
+    const f = path.join(base, id, 'edition.html');
+    if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8');
+  }
+  return null;
+}
+
+const requests = [];
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  requests.push(url.pathname);
+  const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
+  let m;
+  if (url.pathname === '/reader.html') return send(200, 'text/html', fs.readFileSync(path.join(ASSETS, 'reader.html')));
+  if (['/reader.css', '/reader.js', '/charts.js'].includes(url.pathname)) {
+    const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
+    return send(200, type, fs.readFileSync(path.join(ASSETS, url.pathname.slice(1))));
+  }
+  if ((m = /^\/fonts\/([a-z0-9_]+\.ttf)$/.exec(url.pathname)) && fs.existsSync(path.join(FONTS, m[1]))) {
+    return send(200, 'font/ttf', fs.readFileSync(path.join(FONTS, m[1])));
+  }
+  if ((m = /^\/edition\/([A-Za-z0-9._-]+)\.html$/.exec(url.pathname))) {
+    const html = editionHtml(m[1]);
+    if (html) return send(200, 'text/html', html);
+  }
+  return send(404, 'text/plain', 'not found');
+});
+
+// ---- tiny test runner ----------------------------------------------------------------------------------
+let passed = 0, failed = 0;
+const failures = [];
+async function test(name, fn) {
+  try { await fn(); passed++; console.log('ok    ' + name); }
+  catch (e) { failed++; failures.push(name); console.log('FAIL  ' + name + '\n      ' + String(e.message).split('\n').join('\n      ')); }
+}
+function eq(actual, expected, what) { if (actual !== expected) throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`); }
+function near(actual, expected, tol, what) { if (!(Math.abs(actual - expected) <= tol)) throw new Error(`${what}: expected ${expected} ±${tol}, got ${actual}`); }
+function truthy(v, what) { if (!v) throw new Error(what); }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function openReader(browser, { width = 411, height = 891, reducedMotion = 'no-preference' } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion });
+  const page = await context.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') page.errors.push('console: ' + m.text()); });
+  await page.addInitScript(() => {
+    window.__msgs = [];
+    window.DeskBridge = { postMessage: (s) => window.__msgs.push(JSON.parse(s)) };
+  });
+  await page.goto(`http://127.0.0.1:${server.address().port}/reader.html`);
+  await page.waitForFunction(() => window.DeskReader && window.__msgs.some((m) => m.t === 'shell'));
+  return page;
+}
+const msgs = (page, t) => page.evaluate((t) => window.__msgs.filter((m) => m.t === t), t);
+async function loadEdition(page, id, opts) {
+  await page.evaluate(([id, opts]) => { window.__msgs.length = 0; window.DeskReader.load(id, opts); }, [id, opts || {}]);
+  await page.waitForFunction(() => window.__msgs.some((m) => m.t === 'ready' || m.t === 'error'), null, { timeout: 15000 });
+  const ready = (await msgs(page, 'ready'))[0];
+  if (!ready) throw new Error('edition did not load: ' + JSON.stringify(await msgs(page, 'error')));
+  return ready;
+}
+const blockTop = (page, b) => page.evaluate((b) => document.querySelector(`[data-b="${b}"]`).getBoundingClientRect().top, b);
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const browser = await chromium.launch();
+  console.log(`Chromium ${browser.version()}, real editions ${hasReal ? 'present' : 'absent (synthetic only)'}\n`);
+
+  // ---------------------------------------------------------------------------------------------
+  await test('the numbering rule in reader.js is identical to EditionParser.BLOCK_SELECTOR', async () => {
+    const kt = fs.readFileSync(PARSER, 'utf8');
+    const body = kt.slice(kt.indexOf('BLOCK_SELECTOR: String ='), kt.indexOf('public fun parse'));
+    const fromKotlin = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join('');
+    const page = await openReader(browser);
+    const fromJs = await page.evaluate(() => window.DeskReader.blockSelector);
+    eq(fromJs, fromKotlin, 'selector');
+    await page.context().close();
+  });
+
+  await test('synthetic issue: loads, numbers 38 blocks like the importer, hides leftovers, no errors', async () => {
+    const page = await openReader(browser);
+    const ready = await loadEdition(page, 'issue-9');
+    eq(ready.blocks, 38, 'block count (same as the importer test)');
+    const nums = await page.evaluate(() => [...document.querySelectorAll('[data-b]')].map((e) => +e.dataset.b));
+    eq(JSON.stringify(nums), JSON.stringify([...Array(38).keys()]), 'data-b runs 0..37 in order');
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector('.quiz .end')).display), 'none', '.quiz .end');
+    eq(await page.evaluate(() => document.documentElement.classList.contains('is-loading')), false, 'loading class removed');
+    const cache = await page.evaluate(() => { const r = document.getElementById('MJX-SVG-global-cache').getBoundingClientRect(); return [r.width, r.height]; });
+    eq(JSON.stringify(cache), '[0,0]', 'glyph cache takes no room');
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join(' | '));
+    await page.context().close();
+  });
+
+  if (hasReal) {
+    await test('real editions: block counts match what the importer counted (75, 80, 94, 81, 88)', async () => {
+      const expected = { 'issue-1': 75, 'issue-2': 80, 'issue-3': 94, 'issue-4': 81, 'issue-5': 88 };
+      const page = await openReader(browser);
+      for (const [id, n] of Object.entries(expected)) {
+        const ready = await loadEdition(page, id);
+        eq(ready.blocks, n, id);
+      }
+      eq(page.errors.length, 0, 'page errors: ' + page.errors.join(' | '));
+      await page.context().close();
+    });
+
+    await test('real editions: the chart scripts ran and drew their charts', async () => {
+      const page = await openReader(browser);
+      let drawn = 0;
+      for (const id of ['issue-1', 'issue-2', 'issue-3', 'issue-4', 'issue-5']) {
+        await loadEdition(page, id);
+        const figs = await page.evaluate(() => [...document.querySelectorAll('.fig .plot')].map((p) => p.querySelector('svg') !== null));
+        truthy(figs.every(Boolean), `${id}: a chart has no drawing`);
+        drawn += figs.length;
+      }
+      truthy(drawn >= 3, 'expected at least 3 charts across the editions, got ' + drawn);
+      await page.context().close();
+    });
+
+    await test('real editions: math renders (every <use> glyph resolves)', async () => {
+      const page = await openReader(browser);
+      for (const id of ['issue-1', 'issue-3', 'issue-5']) {
+        await loadEdition(page, id);
+        const missing = await page.evaluate(() => {
+          const bad = [];
+          document.querySelectorAll('use').forEach((u) => {
+            const href = u.getAttribute('xlink:href') || u.getAttribute('href') || '';
+            if (href.startsWith('#') && !document.getElementById(href.slice(1))) bad.push(href);
+          });
+          return bad.length;
+        });
+        eq(missing, 0, `${id}: unresolved math glyph references`);
+      }
+      await page.context().close();
+    });
+  }
+
+  await test('nothing is requested except the shell, its fonts and the edition (no network)', async () => {
+    requests.length = 0;
+    const page = await openReader(browser);
+    await loadEdition(page, hasReal ? 'issue-3' : 'issue-9');
+    const allowed = /^\/(reader\.html|reader\.css|reader\.js|charts\.js|fonts\/[a-z0-9_]+\.ttf|edition\/[A-Za-z0-9._-]+\.html)$/;
+    const odd = requests.filter((r) => !allowed.test(r));
+    eq(JSON.stringify(odd), '[]', 'unexpected requests');
+    await page.context().close();
+  });
+
+  await test('theme: variables are applied, and hostile values or names are ignored', async () => {
+    requests.length = 0;
+    const page = await openReader(browser);
+    await loadEdition(page, 'issue-9');
+    await page.evaluate(() => window.DeskReader.setTheme({
+      '--bg': '#101010', '--ink': '#fafafa', 'color-scheme': 'dark',
+      'background': 'red',                                  // not a custom property: ignored
+      '--accent': 'url(http://evil.example/x.png)',          // would fetch if it ever reached a background
+      '--rule': 'red;} body{display:none',                   // an attempt to break out of the declaration
+    }));
+    await sleep(100);
+    eq(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(16, 16, 16)', 'body background');
+    eq(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'theme flag');
+    eq(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#1e5a96', '--accent keeps its default; the url() value was refused');
+    eq(await page.evaluate(() => getComputedStyle(document.body).display), 'block', 'body still shown');
+    truthy(!requests.some((r) => r.includes('evil')), 'a hostile url was requested');
+    await page.context().close();
+  });
+
+  await test('links: external links go to the app, other schemes do nothing, the page never navigates', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, 'issue-9');
+    const startUrl = page.url();
+    await page.evaluate(() => {
+      const wrap = document.querySelector('.wrap');
+      const mk = (href, id) => { const a = document.createElement('a'); a.href = href; a.id = id; a.textContent = id; wrap.appendChild(a); };
+      mk('javascript:alert(1)', 'js'); mk('file:///etc/passwd', 'file'); mk('intent://x#Intent;end', 'intent'); mk('data:text/html,hi', 'data');
+      window.__msgs.length = 0;
+    });
+    await page.click('.meta a[href^="https://arxiv.org"]');
+    for (const id of ['js', 'file', 'intent', 'data']) await page.click('#' + id);
+    await sleep(100);
+    const links = await msgs(page, 'link');
+    eq(links.length, 1, 'only the https link is passed to the app');
+    eq(links[0].url, 'https://arxiv.org/abs/2601.00001', 'link url');
+    eq(page.url(), startUrl, 'the page did not navigate');
+    await page.context().close();
+  });
+
+  await test('"Go deeper" opens and closes with an animation, and instantly with reduced motion', async () => {
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      const page = await openReader(browser, { reducedMotion });
+      await loadEdition(page, 'issue-9');
+      const sel = 'details.deeper';
+      eq(await page.evaluate((s) => document.querySelector(s).open, sel), false, 'starts closed');
+      await page.click(`${sel} > summary`);
+      await sleep(reducedMotion === 'reduce' ? 50 : 400);
+      eq(await page.evaluate((s) => document.querySelector(s).open, sel), true, `opened (${reducedMotion})`);
+      await page.click(`${sel} > summary`);
+      await sleep(reducedMotion === 'reduce' ? 50 : 400);
+      eq(await page.evaluate((s) => document.querySelector(s).open, sel), false, `closed (${reducedMotion})`);
+      eq(await page.evaluate((s) => document.querySelector(s).style.overflow, sel), '', 'overflow restored');
+      await page.context().close();
+    }
+  });
+
+  await test('older / newer buttons post the edition to open, and a missing neighbour is disabled', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, 'issue-9', { nav: { older: { id: 'issue-1', label: 'Issue 1', title: 'The first' }, newer: null } });
+    const state = await page.evaluate(() => [...document.querySelectorAll('#foot button')].map((b) => ({ d: b.disabled, t: b.textContent })));
+    eq(state.length, 2, 'two buttons');
+    eq(state[0].d, false, 'older enabled'); eq(state[1].d, true, 'newer disabled');
+    truthy(state[0].t.includes('Issue 1 · The first'), 'older label');
+    await page.click('#foot button:not([disabled])');
+    eq((await msgs(page, 'nav'))[0].id, 'issue-1', 'nav message');
+    await page.context().close();
+  });
+
+  // ---- position: the reason this layer exists -----------------------------------------------------
+  const longId = hasReal ? 'issue-3' : 'long-1';
+
+  await test('FOLD: unfolding and folding again keeps the same paragraph at the same place on screen', async () => {
+    const page = await openReader(browser, { width: 411, height: 891 });         // cover screen
+    await loadEdition(page, longId);
+    await page.evaluate(() => window.scrollTo(0, Math.floor((document.documentElement.scrollHeight - innerHeight) * 0.43)));
+    await sleep(500);
+    const before = (await msgs(page, 'anchor')).pop();
+    truthy(before && before.block > 3, 'an anchor was reported mid-edition: ' + JSON.stringify(before));
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+
+    for (const [w, h] of [[840, 900], [411, 891], [700, 1000], [411, 891]]) {         // unfold, fold, tablet-ish, fold
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(450);
+      near(await blockTop(page, before.block), before.offset, 2, `block ${before.block} top after resizing to ${w}x${h}`);
+    }
+    // The test is only meaningful if the text really reflowed: check that without compensation it would have moved.
+    await page.setViewportSize({ width: 840, height: 900 });
+    await sleep(450);
+    const scrollWide = await page.evaluate(() => window.scrollY);
+    truthy(Math.abs(scrollWide - scrollBefore) > 100, `the page reflowed (scrollY ${scrollBefore} -> ${scrollWide})`);
+    await page.context().close();
+  });
+
+  await test('FOLD: folding while a paragraph is partly scrolled off the top keeps it there', async () => {
+    const page = await openReader(browser, { width: 840, height: 900 });
+    await loadEdition(page, longId);
+    // Put a block's top 37 px above the top edge of the screen.
+    await page.evaluate(() => { const el = document.querySelector('[data-b="20"]'); window.scrollBy(0, el.getBoundingClientRect().top + 37); });
+    await sleep(500);
+    const a = (await msgs(page, 'anchor')).pop();
+    near(await blockTop(page, a.block), a.offset, 1.5, 'anchor before');
+    await page.setViewportSize({ width: 411, height: 891 });
+    await sleep(450);
+    near(await blockTop(page, a.block), a.offset, 2, `block ${a.block} after folding`);
+    await page.context().close();
+  });
+
+  await test('restores the saved position on load, without a visible jump', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, longId, { anchor: { block: 20, offset: -12 } });
+    near(await blockTop(page, 20), -12, 2, 'block 20 top after load');
+    eq(await page.evaluate(() => document.documentElement.classList.contains('is-loading')), false, 'revealed only after restoring');
+    const a = (await msgs(page, 'anchor')).pop();
+    truthy(a.block === 20 || a.block === 19, 'the first reported anchor is the restored one: ' + JSON.stringify(a));
+    await page.context().close();
+  });
+
+  await test('text size, column width and insets changes keep the place', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, longId, { anchor: { block: 25, offset: 40 } });
+    // The reader tracks the first block still on screen (not necessarily block 25), so check that one.
+    const a = (await msgs(page, 'anchor')).pop();
+    truthy(a && a.block >= 20 && a.block <= 25, 'anchor near the restored block: ' + JSON.stringify(a));
+    const hBefore = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.evaluate(() => window.DeskReader.setFontSize(24));
+    await sleep(450);
+    truthy((await page.evaluate(() => document.documentElement.scrollHeight)) > hBefore * 1.1, 'bigger text makes the page longer');
+    near(await blockTop(page, a.block), a.offset, 2, `block ${a.block} after enlarging text`);
+    await page.evaluate(() => window.DeskReader.setFontSize(15));
+    await sleep(450);
+    near(await blockTop(page, a.block), a.offset, 2, 'after shrinking text');
+    await page.evaluate(() => window.DeskReader.setMeasure('60rem'));
+    await sleep(450);
+    near(await blockTop(page, a.block), a.offset, 2, 'after widening the column');
+    await page.evaluate(() => window.DeskReader.setInsets({ top: 96, bottom: 34, left: 0, right: 0 }));
+    await sleep(450);
+    near(await blockTop(page, a.block), a.offset, 2, 'after the insets changed');
+    await page.evaluate(() => window.DeskReader.setTheme({ '--serif': '"Source Serif 4", Georgia, serif', '--ink': '#222222' }));
+    await sleep(450);
+    near(await blockTop(page, a.block), a.offset, 2, 'after the theme changed');
+    await page.context().close();
+  });
+
+  await test('scrolling reports a position at most about 4 times a second, and progress reaches 1 at the end', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, longId);
+    await page.evaluate(() => { window.__msgs.length = 0; });
+    const t0 = Date.now();
+    for (let i = 0; i < 30; i++) { await page.mouse.wheel(0, 120); await sleep(30); }
+    await sleep(400);
+    const n = (await msgs(page, 'anchor')).length;
+    const seconds = (Date.now() - t0) / 1000;
+    truthy(n >= 1 && n <= Math.ceil(seconds * 4) + 2, `${n} anchor messages in ${seconds.toFixed(1)}s`);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await sleep(500);
+    eq((await msgs(page, 'anchor')).pop().progress, 1, 'progress at the end');
+    await page.context().close();
+  });
+
+  await test('blocks scrolled with scrollToBlock land just below the top bar', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, longId);
+    await page.evaluate(() => window.DeskReader.setInsets({ top: 100, bottom: 0, left: 0, right: 0 }));
+    await sleep(200);
+    await page.evaluate(() => window.DeskReader.scrollToBlock(30));
+    await sleep(300);
+    near(await blockTop(page, 30), 108, 3, 'block 30 sits 8px under the 100px bar');
+    await page.context().close();
+  });
+
+  // ---- pictures for people (never committed) ------------------------------------------------------
+  if (shotsDir) {
+    fs.mkdirSync(shotsDir, { recursive: true });
+    const themes = {
+      light: { '--bg': '#f5f6f8', '--surface': '#ffffff', '--chrome': '#eceef2', '--ink': '#1b1e25', '--muted': '#5a616e', '--rule': '#d8dce3', '--accent': '#1e5a96', '--accent-soft': '#e2ebf5', '--you': '#2c7550', '--angle': '#9c6215', '--eqrule': '#8b93b8', '--s1': '#2a78d6', '--s2': '#eb6834', '--s3': '#189d6d', '--grid': '#e3e6ec' },
+      dark: { '--bg': '#121419', '--surface': '#1a1d24', '--chrome': '#16191f', '--ink': '#e7e9ee', '--muted': '#9ba2ae', '--rule': '#2d323b', '--accent': '#86b6ea', '--accent-soft': '#1d2b3b', '--you': '#6fc593', '--angle': '#e2aa5c', '--eqrule': '#6a7299', '--s1': '#3987e5', '--s2': '#d95926', '--s3': '#199e70', '--grid': '#2a2f38', 'color-scheme': 'dark' },
+    };
+    const id = hasReal ? 'issue-5' : 'long-1';
+    for (const [name, vars] of Object.entries(themes)) {
+      const page = await openReader(browser, { width: 411, height: 891 });
+      await loadEdition(page, id);
+      await page.evaluate(([v]) => { window.DeskReader.setTheme(v); window.DeskReader.setInsets({ top: 96, bottom: 34, left: 0, right: 0 }); }, [vars]);
+      await sleep(300);
+      await page.screenshot({ path: path.join(shotsDir, `reader-${name}-top.png`) });
+      await page.evaluate(() => window.DeskReader.scrollToBlock(Math.floor(window.DeskReader.blockSelector ? document.querySelectorAll('[data-b]').length * 0.18 : 10)));
+      await sleep(300);
+      await page.screenshot({ path: path.join(shotsDir, `reader-${name}-body.png`) });
+      await page.context().close();
+    }
+    const wide = await openReader(browser, { width: 840, height: 900 });
+    await loadEdition(wide, id);
+    await wide.evaluate(([v]) => window.DeskReader.setTheme(v), [themes.light]);
+    await sleep(300);
+    await wide.screenshot({ path: path.join(shotsDir, 'reader-inner-top.png') });
+    await wide.context().close();
+    console.log(`\nscreenshots written to ${shotsDir}`);
+  }
+
+  await browser.close();
+  server.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

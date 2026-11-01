@@ -1,0 +1,285 @@
+/* Digest Desk reader stylesheet.
+   Assembled from the web Desk (reference/web-desk/css-parts): the .ed rules from app.base.css (lines 244-333),
+   charts.css and mj.css. Colours, text size, text width and safe-area insets are set by the app through CSS
+   variables (see reader.js setTheme/setFontSize/setInsets), so there is no prefers-color-scheme switching here.
+   Changes from the web Desk: padding uses --inset-*, the column width uses --measure, .quiz .end is hidden. */
+
+/* Fonts are served from the app (never from the network). Source Serif 4 and IBM Plex Sans are variable fonts. */
+@font-face{font-family:"Source Serif 4";src:url(/fonts/source_serif_4.ttf) format("truetype");font-weight:200 900;font-style:normal;font-display:block}
+@font-face{font-family:"Source Serif 4";src:url(/fonts/source_serif_4_italic.ttf) format("truetype");font-weight:200 900;font-style:italic;font-display:block}
+@font-face{font-family:"IBM Plex Sans";src:url(/fonts/ibm_plex_sans.ttf) format("truetype");font-weight:100 700;font-style:normal;font-display:block}
+@font-face{font-family:"IBM Plex Sans Condensed";src:url(/fonts/ibm_plex_sans_condensed_medium.ttf) format("truetype");font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:"IBM Plex Sans Condensed";src:url(/fonts/ibm_plex_sans_condensed_semibold.ttf) format("truetype");font-weight:600 700;font-style:normal;font-display:block}
+@font-face{font-family:"IBM Plex Mono";src:url(/fonts/ibm_plex_mono_regular.ttf) format("truetype");font-weight:400;font-style:normal;font-display:block}
+
+/* Light defaults. The app replaces every one of these before the first paint. */
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--chrome:#eceef2;--ink:#1b1e25;--muted:#5a616e;--faint:#858c98;--rule:#d8dce3;
+  --accent:#1e5a96;--accent-ink:#ffffff;--accent-soft:#e2ebf5;
+  --you:#2c7550;--angle:#9c6215;--eqrule:#8b93b8;
+  --ok:#2c7550;--okbg:#e6f2ea;--bad:#b0412e;--badbg:#f8e8e4;--warn:#9a5f12;--warnbg:#f6eedf;
+  --s1:#2a78d6;--s2:#eb6834;--s3:#189d6d;--grid:#e3e6ec;
+  --serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --label:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --ed-fs:18px;--measure:40rem;--ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{color-scheme:dark}
+
+/* Page chrome: no browser behaviour. No zoom, no tap flash, no browser scroll anchoring (reader.js does its own). */
+html{background:var(--bg);-webkit-text-size-adjust:100%;overflow-anchor:none;scroll-behavior:auto;touch-action:pan-x pan-y}
+body{margin:0;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent;overflow-anchor:none}
+/* Nothing shows until the edition is in place and its position is restored, so there is no flash or jump. */
+:root.is-loading .ed,:root.is-loading .foot{visibility:hidden}
+/* The maths glyph cache that ends every edition is only referenced by <use>; it must take no room. */
+.ed>svg[id="MJX-SVG-global-cache"]{position:absolute;width:0;height:0;overflow:hidden}
+.ed :focus:not(:focus-visible){outline:none}
+
+/* ---- .ed rules (web Desk app.base.css 244-333) ---- */
+.ed{overflow-wrap:break-word;padding-top:calc(var(--inset-top,0px) + 18px);padding-bottom:calc(var(--inset-bottom,0px) + 24px);padding-left:max(16px,var(--inset-left,0px));padding-right:max(16px,var(--inset-right,0px));font-family:var(--serif);font-size:var(--ed-fs);line-height:1.6;color:var(--ink)}
+@media (min-width:700px){.ed{padding-left:max(24px,var(--inset-left,0px));padding-right:max(24px,var(--inset-right,0px))}}
+.ed .wrap{max-width:var(--measure,40rem);margin:0 auto}
+.ed a{color:var(--accent);text-underline-offset:2px;overflow-wrap:anywhere}
+.ed .mast{border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:18px}
+.ed .mast .kicker{font-family:var(--label);text-transform:uppercase;letter-spacing:.08em;font-size:.78rem;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ed .mast h1{font-weight:600;font-size:2em;line-height:1.15;margin:6px 0 4px;text-wrap:balance}
+.ed .mast .theme{font-style:italic;color:var(--muted);margin:0}
+.ed .rt-total{font-family:var(--label);font-size:.82rem;color:var(--muted);margin:6px 0 0}
+.ed .angle{border:1px solid var(--angle);border-radius:6px;padding:12px 14px;margin:0 0 12px;background:var(--surface)}
+.ed .angle b:first-child{font-family:var(--label);text-transform:uppercase;letter-spacing:.06em;font-size:.82rem;color:var(--angle)}
+.ed .tldr{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:10px 14px;margin:0 0 8px}
+.ed .tldr>b{font-family:var(--label);text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:var(--muted)}
+.ed h2.h2{font-weight:600;font-size:1.3em;line-height:1.25;margin:34px 0 4px;text-wrap:balance;padding-top:14px;border-top:1px solid var(--rule)}
+.ed h3.h3{font-family:var(--label);font-weight:600;font-size:1em;margin:16px 0 4px;letter-spacing:.01em}
+.ed .meta{font-family:var(--label);font-size:.82rem;color:var(--muted);letter-spacing:.02em;margin-bottom:6px}
+.ed .meta a{font-family:var(--mono);font-size:.78rem}
+.ed .rt{font-family:var(--label);font-size:.78rem;color:var(--muted);font-weight:500}
+.ed .p{margin:8px 0}
+.ed .p b:first-child{font-family:var(--label);font-weight:600;letter-spacing:.02em}
+.ed .eqbox{border-left:3px solid var(--eqrule);padding:2px 0 2px 14px;margin:12px 0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.ed .lbl{font-family:var(--label);font-size:.8rem;color:var(--muted);margin-top:6px}
+.ed .where{font-size:.92em;color:var(--ink);margin:2px 0 0;line-height:1.5}
+.ed .where b{font-family:var(--label);color:var(--muted);font-weight:600}
+.ed .reads{font-size:.92em;font-style:italic;color:var(--muted);margin:2px 0 4px}
+.ed .eqbox mjx-container[display="true"]{margin:2px 0 6px!important}
+.ed mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%;padding:2px 0}
+.ed mjx-container{color:var(--ink)}
+.ed .ul,.ed .ol{padding-left:1.3em;margin:6px 0;display:flex;flex-direction:column;gap:4px}
+.ed .foryou{border-left:3px solid var(--you);background:var(--surface);padding:8px 12px;margin:12px 0;border-radius:0 6px 6px 0}
+.ed .foryou>b:first-child{font-family:var(--label);text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:var(--you)}
+.ed details.deeper{margin:12px 0 4px;border-top:1px dashed var(--rule)}
+.ed details.deeper>summary{cursor:pointer;list-style:none;font-family:var(--label);font-weight:600;color:var(--accent);padding:12px 0 8px;min-height:24px}
+.ed details.deeper>summary::-webkit-details-marker{display:none}
+.ed details.deeper>summary::before{content:"▸ "}
+.ed details.deeper[open]>summary::before{content:"▾ "}
+.ed .quick{margin:10px 0 14px}
+.ed .quick .h3{margin-top:10px}
+.ed .tblwrap{overflow-x:auto}
+.ed .tbl{border-collapse:collapse;margin:8px 0;font-size:.95em;font-variant-numeric:tabular-nums}
+.ed .th{border-bottom:1px solid var(--muted);padding:4px 12px 4px 0;text-align:left;font-family:var(--label);font-weight:600;font-size:.85rem}
+.ed .td{padding:3px 12px 3px 0}
+.ed .quiz{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:4px 16px 14px;margin-top:14px}
+.ed .quiz h2.h2{border-top:0;margin-top:10px}
+.ed .has-save{display:flex;align-items:flex-start;gap:8px}
+.ed .has-save>.hs-t{flex:1;min-width:0}
+.ed .save-btn{flex:none;width:40px;height:40px;margin:-6px -8px 0 0;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--muted)}
+.ed .save-btn[aria-pressed="true"]{color:var(--accent)}
+.ed .save-btn svg{width:22px;height:22px}
+.ed .save-btn:active{background:var(--accent-soft)}
+
+/* tap-to-answer quiz (same behaviour as the digest's quiz component) */
+.ed .mcq{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:4px 14px 14px;margin-top:14px}
+.ed .mcq h2.h2{border-top:0;margin-top:10px}
+.ed .mcq-intro{font-family:var(--label);font-size:.85rem;color:var(--muted);margin:0 0 6px}
+.ed .mcq-q{border-top:1px solid var(--rule);padding:14px 0 6px}
+.ed .mcq-stem{margin:0 0 10px;font-weight:600;line-height:1.45}
+.ed .mcq-stem .n{font-family:var(--label);color:var(--accent);margin-right:6px}
+.ed .mcq-opts{display:flex;flex-direction:column;gap:8px}
+.ed .mcq-opt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;font:inherit;font-size:.97em;line-height:1.45;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;min-height:44px;transition:border-color .15s,background-color .15s}
+.ed .mcq-opt .k{font-family:var(--label);font-weight:600;color:var(--muted);min-width:1.3em;flex:none}
+.ed .mcq-opt>span:last-child{min-width:0;overflow-x:auto}
+.ed .mcq-opt:disabled{cursor:default;opacity:.75}
+.ed .mcq-opt.is-right{opacity:1;border-color:var(--ok);background:var(--okbg)}
+.ed .mcq-opt.is-right .k{color:var(--ok)}
+.ed .mcq-opt.is-wrong{opacity:1;border-color:var(--bad);background:var(--badbg)}
+.ed .mcq-opt.is-wrong .k{color:var(--bad)}
+.ed .mcq-verdict{font-family:var(--label);font-weight:600;font-size:.9rem;margin:8px 0 0;min-height:1em}
+.ed .mcq-verdict.ok{color:var(--ok)}.ed .mcq-verdict.bad{color:var(--bad)}
+.ed .mcq-why{border-left:3px solid var(--eqrule);padding:2px 0 2px 12px;margin:6px 0 4px;font-size:.93em;line-height:1.5}
+.ed .mcq-why b:first-child{font-family:var(--label)}
+.ed .mcq-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;border-top:1px solid var(--rule);padding-top:10px;margin-top:8px;font-family:var(--label);font-size:.85rem;color:var(--muted)}
+.ed .mcq-score{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* written-answer quiz (Issues #1–#5) */
+.ed .oq{margin:8px 0 4px;display:flex;flex-direction:column;gap:6px}
+.ed .oq textarea{width:100%;box-sizing:border-box;min-height:96px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:10px 12px;font-family:var(--serif);font-size:.95em;line-height:1.5;resize:vertical}
+.ed .oq textarea[readonly]{background:transparent;border-style:dashed}
+.ed .oq-score{font-family:var(--label);font-weight:600;font-size:.85rem}
+.ed .oq-score.s2{color:var(--ok)}.ed .oq-score.s1{color:var(--warn)}.ed .oq-score.s0{color:var(--bad)}
+.ed .fb{border-left:3px solid var(--eqrule);padding:2px 0 2px 12px;margin:4px 0 8px;font-size:.93em;line-height:1.55}
+.ed .fb p{margin:6px 0}
+.ed .fb ul,.ed .fb ol{margin:6px 0;padding-left:1.2em}
+.ed .qbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-top:1px solid var(--rule);padding-top:12px;margin-top:12px;font-family:var(--label);font-size:.86rem;color:var(--muted)}
+.ed .qnote{font-family:var(--label);font-size:.86rem;color:var(--muted);margin:2px 0 8px;line-height:1.45}
+.ed .qsum{font-family:var(--label);font-weight:600;color:var(--ink);font-size:.95rem;margin:10px 0 0}
+.ed .btn{font-family:var(--label)}
+.ed code,.md code{font-family:var(--mono);font-size:.86em;background:var(--chrome);padding:1px 4px;border-radius:4px}
+
+@media (max-width:480px){.ed .mast h1{font-size:1.65em}}
+.ed .quiz .end{display:none}
+
+/* ---- charts.css ---- */
+.fig [hidden]{display:none!important}
+.fig{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px 12px 10px;margin:14px 0;min-width:0}
+.fig h3{font-family:var(--label);font-weight:600;font-size:.92rem;margin:0 0 2px;letter-spacing:.01em}
+.fig .src{font-family:var(--label);font-size:.8rem;color:var(--muted);letter-spacing:.01em;margin:0 0 8px}
+.fig .ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 6px;font-family:var(--label);font-size:.82rem;color:var(--muted)}
+.fig .seg{display:inline-flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.fig .seg button{font:inherit;color:var(--ink);background:transparent;border:0;padding:5px 10px;cursor:pointer;border-right:1px solid var(--rule)}
+.fig .seg button:last-child{border-right:0}
+.fig .seg button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+.fig .seg button:focus-visible,.fig input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fig label{display:inline-flex;align-items:center;gap:8px}
+.fig input[type=range]{width:120px;accent-color:var(--accent)}
+.fig .val{font-family:var(--mono);font-size:.78rem;color:var(--ink);min-width:3.5em}
+.fig .plot{position:relative}
+.fig svg{display:block;width:100%;height:auto;overflow:visible}
+.fig .ax text{font-family:var(--label);font-size:12px;fill:var(--muted)}
+.fig .ax line{stroke:var(--grid);stroke-width:1}
+.fig .ax .base{stroke:var(--muted);stroke-width:1}
+.fig .lab{font-family:var(--label);font-size:12.5px;font-weight:600}
+.fig .tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:6px 8px;font-family:var(--label);font-size:.78rem;color:var(--ink);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.fig .tip .sw{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.fig .cap{font-size:.88rem;color:var(--muted);margin:8px 0 0;line-height:1.45}
+.fig .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--label);font-size:.8rem;color:var(--ink);margin:2px 0 4px}
+.fig .legend span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--c);margin-right:6px;vertical-align:middle}
+@media (prefers-reduced-motion: reduce){.fig *{transition:none!important}}
+
+/* ---- mj.css ---- */
+mjx-container[jax="SVG"] {
+  direction: ltr;
+}
+
+mjx-container[jax="SVG"] > svg {
+  overflow: visible;
+  min-height: 1px;
+  min-width: 1px;
+}
+
+mjx-container[jax="SVG"] > svg a {
+  fill: blue;
+  stroke: blue;
+}
+
+mjx-container[jax="SVG"][display="true"] {
+  display: block;
+  text-align: center;
+  margin: 1em 0;
+}
+
+mjx-container[jax="SVG"][display="true"][width="full"] {
+  display: flex;
+}
+
+mjx-container[jax="SVG"][justify="left"] {
+  text-align: left;
+}
+
+mjx-container[jax="SVG"][justify="right"] {
+  text-align: right;
+}
+
+g[data-mml-node="merror"] > g {
+  fill: red;
+  stroke: red;
+}
+
+g[data-mml-node="merror"] > rect[data-background] {
+  fill: yellow;
+  stroke: none;
+}
+
+g[data-mml-node="mtable"] > line[data-line], svg[data-table] > g > line[data-line] {
+  stroke-width: 70px;
+  fill: none;
+}
+
+g[data-mml-node="mtable"] > rect[data-frame], svg[data-table] > g > rect[data-frame] {
+  stroke-width: 70px;
+  fill: none;
+}
+
+g[data-mml-node="mtable"] > .mjx-dashed, svg[data-table] > g > .mjx-dashed {
+  stroke-dasharray: 140;
+}
+
+g[data-mml-node="mtable"] > .mjx-dotted, svg[data-table] > g > .mjx-dotted {
+  stroke-linecap: round;
+  stroke-dasharray: 0,140;
+}
+
+g[data-mml-node="mtable"] > g > svg {
+  overflow: visible;
+}
+
+[jax="SVG"] mjx-tool {
+  display: inline-block;
+  position: relative;
+  width: 0;
+  height: 0;
+}
+
+[jax="SVG"] mjx-tool > mjx-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+mjx-tool > mjx-tip {
+  display: inline-block;
+  padding: .2em;
+  border: 1px solid #888;
+  font-size: 70%;
+  background-color: #F8F8F8;
+  color: black;
+  box-shadow: 2px 2px 5px #AAAAAA;
+}
+
+g[data-mml-node="maction"][data-toggle] {
+  cursor: pointer;
+}
+
+mjx-status {
+  display: block;
+  position: fixed;
+  left: 1em;
+  bottom: 1em;
+  min-width: 25%;
+  padding: .2em .4em;
+  border: 1px solid #888;
+  font-size: 90%;
+  background-color: #F8F8F8;
+  color: black;
+}
+
+foreignObject[data-mjx-xml] {
+  font-family: initial;
+  line-height: normal;
+  overflow: visible;
+}
+
+mjx-container[jax="SVG"] path[data-c], mjx-container[jax="SVG"] use[data-c] {
+  stroke-width: 3;
+}
+
+
+/* Older / newer navigation at the end of an edition */
+.foot{max-width:var(--measure,40rem);margin:0 auto;padding:8px max(16px,var(--inset-right,0px)) calc(var(--inset-bottom,0px) + 40px) max(16px,var(--inset-left,0px));display:flex;flex-direction:column;gap:10px;font-family:var(--label)}
+.foot .nav{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.foot button{font:inherit;text-align:left;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;min-height:56px;display:flex;flex-direction:column;gap:2px}
+.foot button small{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.foot button span{font-family:var(--serif);font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.foot button:disabled{opacity:.45}
+.foot button:active:not(:disabled){background:var(--accent-soft)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}

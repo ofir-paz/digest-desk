@@ -36,6 +36,7 @@ public class DeskColors internal constructor(
 )
 
 private val LocalDeskColors = staticCompositionLocalOf<DeskColors> { error("DeskTheme is missing") }
+private val LocalDeskPalette = staticCompositionLocalOf<Palette> { error("DeskTheme is missing") }
 private val LocalDeskType = staticCompositionLocalOf<DeskTypography> { error("DeskTheme is missing") }
 
 public object DeskTheme {
@@ -43,6 +44,10 @@ public object DeskTheme {
         @Composable @ReadOnlyComposable get() = LocalDeskColors.current
     public val type: DeskTypography
         @Composable @ReadOnlyComposable get() = LocalDeskType.current
+
+    /** The raw colors of the active theme, for places that don't use Compose colors (the reader's web page). */
+    public val palette: Palette
+        @Composable @ReadOnlyComposable get() = LocalDeskPalette.current
 }
 
 /**
@@ -86,6 +91,7 @@ public fun DeskTheme(
     CompositionLocalProvider(
         LocalLayoutDirection provides layoutDirection,
         LocalDeskColors provides palette.toDeskColors(),
+        LocalDeskPalette provides palette,
         LocalDeskType provides deskTypography(),
     ) {
         MaterialTheme(colorScheme = scheme, typography = materialTypography(), content = content)

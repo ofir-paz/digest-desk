@@ -54,6 +54,7 @@ One-time setup after cloning: `./tools/install-hooks.sh`. It makes git run the s
 | On-device security self-test | Open the debug app and tap "Run security self-test" |
 | Safety check | `tools/check-repo-safety.sh` (`--tracked`, `--history`, `--public-review`); its tests: `tools/test-check-repo-safety.sh` |
 | Screenshot tests (JVM, no device) | `./gradlew :core:designsystem:recordRoborazziDebug` writes PNGs to `core/designsystem/build/outputs/roborazzi/`. They approximate a phone; they do not replace the Fold. |
+| Reader page tests (real Chromium) | `NODE_PATH=$(npm root -g) node tools/reader-browser-test/run.cjs [--shots <dir>]` (needs Playwright + Chromium; uses the real editions too when present) |
 | Baseline profile | not set up yet |
 
 In Claude's cloud container, Maven Central can answer HTTP 429. A user-level Gradle init script (`~/.gradle/init.d`, not in the repo) that tries Google's Maven Central mirror first fixes it. Robolectric downloads its own Android runtime, so there also pass `-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/` through `JAVA_TOOL_OPTIONS`.
