@@ -76,3 +76,22 @@ public data class EditionDetail(
     public val blockCount: Int,
     public val questions: List<ParsedQuestion>,
 )
+
+/** Where the reader stopped in an edition, and whether it counts as read. */
+public data class ReadingState(
+    public val read: Boolean,
+    /** 0.0 at the top to 1.0 at the end. */
+    public val progress: Float,
+    /** The reading block that was first on screen, or null if the edition was never opened. */
+    public val anchorBlock: Int?,
+    /** Where that block's top edge was, in pixels from the top of the screen (negative: partly scrolled off). */
+    public val anchorOffset: Float?,
+) {
+    public companion object {
+        /** Passing this far through an edition marks it read (docs/01-product-brief.md, F2). */
+        public const val READ_THRESHOLD: Float = 0.93f
+    }
+}
+
+/** The editions on either side of one, in library order (newest first). */
+public data class Neighbours(public val older: LibraryEdition?, public val newer: LibraryEdition?)

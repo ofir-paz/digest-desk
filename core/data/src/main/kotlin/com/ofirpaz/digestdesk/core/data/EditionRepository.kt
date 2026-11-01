@@ -24,8 +24,10 @@ import com.ofirpaz.digestdesk.core.model.PaperMatch
 import com.ofirpaz.digestdesk.core.model.ParseResult
 import com.ofirpaz.digestdesk.core.model.ParsedEdition
 import com.ofirpaz.digestdesk.core.model.ParsedPaper
+import com.ofirpaz.digestdesk.core.model.Neighbours
 import com.ofirpaz.digestdesk.core.model.ParsedQuestion
 import com.ofirpaz.digestdesk.core.model.QuestionKind
+import com.ofirpaz.digestdesk.core.model.ReadingState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -122,6 +124,7 @@ public class EditionRepository internal constructor(
         )
     }
 
+    /** Marks an edition read or unread by hand. Where the reader stopped is kept either way. */
     public suspend fun setRead(id: String, read: Boolean) {
         val now = Instant.ofEpochMilli(clock()).toString()
         val old = reading.get(id)
@@ -130,12 +133,48 @@ public class EditionRepository internal constructor(
                 editionId = id,
                 read = read,
                 readAt = if (read) (old?.readAt ?: now) else null,
-                progress = if (read) 1f else old?.progress ?: 0f,
+                progress = old?.progress ?: 0f,
                 anchorBlock = old?.anchorBlock,
                 anchorOffset = old?.anchorOffset,
                 updatedAt = now,
             ),
         )
+    }
+
+    public suspend fun readingState(id: String): ReadingState? =
+        reading.get(id)?.let { ReadingState(it.read, it.progress, it.anchorBlock, it.anchorOffset) }
+
+    /**
+     * Remembers where the reader is. Crossing [ReadingState.READ_THRESHOLD] marks the edition read; reading on
+     * from there, or going back and forward again, never un-reads it, and only a fresh crossing re-reads one
+     * that was marked unread by hand. Returns true if this call is the one that marked it read.
+     */
+    public suspend fun savePosition(id: String, block: Int, offset: Float, progress: Float): Boolean {
+        val now = Instant.ofEpochMilli(clock()).toString()
+        val old = reading.get(id)
+        val p = progress.coerceIn(0f, 1f)
+        val crossed = p >= ReadingState.READ_THRESHOLD && (old == null || old.progress < ReadingState.READ_THRESHOLD)
+        val nowRead = (old?.read ?: false) || crossed
+        reading.upsert(
+            ReadingEntity(
+                editionId = id,
+                read = nowRead,
+                readAt = if (nowRead) (old?.readAt ?: now) else null,
+                progress = p,
+                anchorBlock = block.coerceAtLeast(0),
+                anchorOffset = offset,
+                updatedAt = now,
+            ),
+        )
+        return crossed && old?.read != true
+    }
+
+    /** The editions just older and just newer than [id] in the library's order. */
+    public suspend fun neighbours(id: String): Neighbours {
+        val all = editions.libraryRows().mapNotNull { it.toDomain() }
+        val i = all.indexOfFirst { it.id == id }
+        if (i < 0) return Neighbours(null, null)
+        return Neighbours(older = all.getOrNull(i + 1), newer = all.getOrNull(i - 1))
     }
 
     public suspend fun delete(id: String) {

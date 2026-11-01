@@ -176,7 +176,6 @@ class EditionRepositoryTest {
         repo.import(issueJson, issueHtml.replace("quokkaquark", "other"))
         val row = repo.library().first().single()
         assertTrue(row.read)
-        assertEquals(1f, row.progress, 0f)
         repo.setRead("issue-9", false)
         assertFalse(repo.library().first().single().read)
     }

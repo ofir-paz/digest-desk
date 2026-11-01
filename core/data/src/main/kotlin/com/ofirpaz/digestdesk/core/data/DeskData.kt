@@ -5,6 +5,8 @@ import androidx.room.Room
 import com.ofirpaz.digestdesk.core.data.db.DeskDatabase
 import com.ofirpaz.digestdesk.core.data.files.EditionFileStore
 import com.ofirpaz.digestdesk.core.security.DatabaseKey
+import com.ofirpaz.digestdesk.core.security.PreferenceStore
+import com.ofirpaz.digestdesk.core.security.SecretStore
 import com.ofirpaz.digestdesk.core.security.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +21,12 @@ public class DeskData internal constructor(
     private val db: DeskDatabase,
     private val files: EditionFileStore,
     private val key: DatabaseKey,
+    private val secretsFile: File,
     public val editions: EditionRepository,
+    /** Encrypted tokens and API keys. */
+    public val secrets: SecretStore,
+    /** Encrypted personal preferences such as text size. */
+    public val preferences: PreferenceStore,
 ) {
     /**
      * Deletes everything: the database, its encryption key and every stored edition. After this the
@@ -30,6 +37,8 @@ public class DeskData internal constructor(
             db.close()
             context.deleteDatabase(DB_NAME)
             files.deleteAll()
+            secrets.clear()
+            secretsFile.delete()
             key.destroy()
         }
     }
@@ -47,7 +56,9 @@ public class DeskData internal constructor(
                 .openHelperFactory(EncryptedDatabase.factory(key.passphrase()))
                 .build()
             val files = EditionFileStore(File(app.noBackupFilesDir, "editions"), vault)
-            DeskData(app, db, files, key, EditionRepository(db, files))
+            val secretsFile = File(app.noBackupFilesDir, "secrets.preferences_pb")
+            val secrets = SecretStore.create(secretsFile, vault)
+            DeskData(app, db, files, key, secretsFile, EditionRepository(db, files), secrets, PreferenceStore(secrets))
         }
     }
 }

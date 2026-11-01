@@ -18,6 +18,16 @@ internal interface EditionDao {
     )
     fun observeLibrary(): Flow<List<LibraryRow>>
 
+    @Query(
+        """
+        SELECT e.id, e.kind, e.n, e.date, e.title, e.dek, e.visibleMinutes, e.fullMinutes, e.audience,
+               e.quizType, COALESCE(r.read, 0) AS read, COALESCE(r.progress, 0) AS progress
+        FROM edition e LEFT JOIN reading r ON r.editionId = e.id
+        ORDER BY e.date DESC, e.createdAt DESC, e.n DESC
+        """,
+    )
+    suspend fun libraryRows(): List<LibraryRow>
+
     @Query("SELECT editionId FROM edition_fts WHERE edition_fts MATCH :match")
     fun observeSearchHits(match: String): Flow<List<String>>
 
