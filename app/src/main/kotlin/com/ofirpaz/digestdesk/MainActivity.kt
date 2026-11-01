@@ -1,6 +1,7 @@
 package com.ofirpaz.digestdesk
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,8 +12,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ofirpaz.digestdesk.core.designsystem.DeskTheme
 import com.ofirpaz.digestdesk.core.designsystem.ThemeMode
 import com.ofirpaz.digestdesk.feature.library.LibraryViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class MainActivity : ComponentActivity() {
+    /** Ctrl+\\ on a keyboard asks to show or hide the sidebar. */
+    private val sidebarShortcut = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     private val library: LibraryViewModel by viewModels {
         viewModelFactory {
             initializer {
@@ -32,8 +37,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             DeskTheme(mode = ThemeMode.System) {
-                AppRoot(app = application as DigestDeskApp, library = library)
+                AppRoot(app = application as DigestDeskApp, library = library, sidebarShortcut = sidebarShortcut)
             }
         }
+    }
+
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACKSLASH && event.isCtrlPressed) {
+            sidebarShortcut.tryEmit(Unit)
+            return true
+        }
+        return super.onKeyShortcut(keyCode, event)
     }
 }

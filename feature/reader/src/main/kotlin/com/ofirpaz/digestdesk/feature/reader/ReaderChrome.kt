@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +51,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ofirpaz.digestdesk.core.designsystem.DeskTheme
 
+/** What the button at the left of the top bar does: go back (cover screen) or show/hide the sidebar (inner screen). */
+public sealed interface ReaderNavigation {
+    public data class Back(public val onBack: () -> Unit) : ReaderNavigation
+    public data class Sidebar(public val visible: Boolean, public val onToggle: () -> Unit) : ReaderNavigation
+}
+
 /** Height of the reader's top bar below the status bar. The page reserves this much space at the top. */
 public val ReaderTopBarHeight: Dp = 56.dp
 
@@ -66,7 +73,7 @@ public fun ReaderChrome(
     barVisible: Boolean,
     read: Boolean,
     textSizeSp: Float,
-    onBack: () -> Unit,
+    navigation: ReaderNavigation,
     onOutline: () -> Unit,
     onTextSize: (direction: Int) -> Unit,
     onToggleRead: () -> Unit,
@@ -97,7 +104,7 @@ public fun ReaderChrome(
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
         ) {
-            TopBar(kicker, title, read, textSizeSp, onBack, onOutline, onTextSize, onToggleRead, extraMenu)
+            TopBar(kicker, title, read, textSizeSp, navigation, onOutline, onTextSize, onToggleRead, extraMenu)
         }
 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
@@ -110,7 +117,7 @@ private fun TopBar(
     title: String,
     read: Boolean,
     textSizeSp: Float,
-    onBack: () -> Unit,
+    navigation: ReaderNavigation,
     onOutline: () -> Unit,
     onTextSize: (Int) -> Unit,
     onToggleRead: () -> Unit,
@@ -127,7 +134,14 @@ private fun TopBar(
     ) {
         Column(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
             Row(Modifier.height(ReaderTopBarHeight).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to library") }
+                when (navigation) {
+                    is ReaderNavigation.Back ->
+                        IconButton(onClick = navigation.onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to library") }
+                    is ReaderNavigation.Sidebar ->
+                        IconButton(onClick = navigation.onToggle) {
+                            Icon(Icons.Default.Menu, contentDescription = if (navigation.visible) "Hide sidebar" else "Show sidebar")
+                        }
+                }
                 Column(Modifier.weight(1f).semantics { heading() }, verticalArrangement = Arrangement.Center) {
                     Text(kicker, style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -89,6 +89,7 @@ public fun LibraryScreen(
     onMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    selectedId: String? = null,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -128,7 +129,7 @@ public fun LibraryScreen(
                     else -> state.months.forEach { month ->
                         item(key = "month-${month.key}") { MonthHeader(month) }
                         items(month.editions, key = { it.id }) { edition ->
-                            EditionCard(edition, onClick = { onOpen(edition) }, onLongClick = { onToggleRead(edition) })
+                            EditionCard(edition, selected = edition.id == selectedId, onClick = { onOpen(edition) }, onLongClick = { onToggleRead(edition) })
                         }
                     }
                 }
@@ -236,7 +237,7 @@ private fun MonthHeader(month: LibraryMonth) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EditionCard(edition: LibraryEdition, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun EditionCard(edition: LibraryEdition, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val readState = when {
         edition.read -> "Read"
         edition.progress >= 0.02f -> "${(edition.progress * 100).toInt()} percent read"
@@ -248,8 +249,8 @@ private fun EditionCard(edition: LibraryEdition, onClick: () -> Unit, onLongClic
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Button)
             .semantics(mergeDescendants = true) { stateDescription = readState },
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(edition.kicker, style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant)

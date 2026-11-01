@@ -36,7 +36,7 @@ class ReaderChromeScreenshotTest {
         ReaderChrome(
             kicker = "ISSUE 5 · THU 29 OCT", title = "How many bits is an invented network?",
             progress = progress, barVisible = barVisible, read = read, textSizeSp = 18f,
-            onBack = {}, onOutline = {}, onTextSize = {}, onToggleRead = {}, snackbar = snackbar,
+            navigation = ReaderNavigation.Back {}, onOutline = {}, onTextSize = {}, onToggleRead = {}, snackbar = snackbar,
         ) {
             // Stands in for the web page.
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(start = 24.dp, end = 24.dp, top = 140.dp)) {

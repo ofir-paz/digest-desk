@@ -155,11 +155,6 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
         _state.update { it.copy(message = null) }
     }
 
-    override fun onCleared() {
-        // The screen calls flush() as it leaves, which is the reliable moment; nothing more can be done here.
-        super.onCleared()
-    }
-
     private fun LibraryEdition.toNeighbour() = ReaderNeighbour(id, label, title)
 
     private companion object {

@@ -31,7 +31,9 @@
 html{background:var(--bg);-webkit-text-size-adjust:100%;overflow-anchor:none;scroll-behavior:auto;touch-action:pan-x pan-y}
 body{margin:0;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent;overflow-anchor:none}
 /* Nothing shows until the edition is in place and its position is restored, so there is no flash or jump. */
-:root.is-loading .ed,:root.is-loading .foot{visibility:hidden}
+:root.is-loading,:root.is-loading body{background:transparent}   /* the app's own background shows through: no flash */
+.ed,.foot{transition:opacity .18s ease}
+:root.is-loading .ed,:root.is-loading .foot{opacity:0;pointer-events:none}
 /* The maths glyph cache that ends every edition is only referenced by <use>; it must take no room. */
 .ed>svg[id="MJX-SVG-global-cache"]{position:absolute;width:0;height:0;overflow:hidden}
 .ed :focus:not(:focus-visible){outline:none}

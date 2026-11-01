@@ -1,7 +1,7 @@
 package com.ofirpaz.digestdesk.feature.reader
 
 import android.content.ActivityNotFoundException
-import android.net.Uri
+import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
@@ -64,9 +64,10 @@ import kotlinx.coroutines.runBlocking
 public fun ReaderScreen(
     editionId: String,
     store: suspend () -> ReaderStore,
-    onBack: () -> Unit,
+    navigation: ReaderNavigation,
     onOpenEdition: (String) -> Unit,
     modifier: Modifier = Modifier,
+    hint: ReaderHint? = null,
     debuggable: Boolean = false,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
 ) {
@@ -82,6 +83,7 @@ public fun ReaderScreen(
     var outlineOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     var shellSeen by remember { mutableStateOf(false) }
+    var barListening by remember { mutableStateOf(false) }
     var readyId by remember { mutableStateOf<String?>(null) }
 
     // ---- what to show ----
@@ -105,7 +107,8 @@ public fun ReaderScreen(
 
     // ---- appearance: colours, text size and safe areas go to the page as CSS ----
     val palette = DeskTheme.palette
-    LaunchedEffect(palette) { controller.setTheme(palette) }
+    // Runs during composition, before the web view exists, so it is created with the right background (no flash).
+    remember(palette) { controller.setTheme(palette); palette }
 
     val density = LocalDensity.current
     val widthDp = LocalConfiguration.current.screenWidthDp
@@ -121,11 +124,22 @@ public fun ReaderScreen(
     LaunchedEffect(top, bottom, left, right) { controller.setInsets(top.value, bottom.value, left.value, right.value) }
 
     // ---- bars: away while reading down, back on a scroll up or at the top ----
+    // Opening restores the saved place by scrolling. That is not the reader scrolling, so the bar waits for the
+    // edition to be ready and settle before it starts reacting.
+    LaunchedEffect(readyId, editionId) {
+        barListening = false
+        barVisible = true
+        if (readyId == editionId) {
+            kotlinx.coroutines.delay(450)
+            barListening = true
+        }
+    }
     LaunchedEffect(controller, density) {
         var travelled = 0
         val hideAfter = (48 * density.density).toInt()
         val showAfter = (24 * density.density).toInt()
         controller.scrollDeltas.collect { dy ->
+            if (!barListening) { travelled = 0; return@collect }
             if ((dy > 0) != (travelled > 0)) travelled = 0           // changed direction: start counting again
             travelled += dy
             if (travelled > hideAfter) barVisible = false
@@ -162,16 +176,18 @@ public fun ReaderScreen(
     DisposableEffect(controller) {
         onDispose { vm.flush(); controller.release() }
     }
-    BackHandler(enabled = !outlineOpen) { vm.flush(); onBack() }
+    if (navigation is ReaderNavigation.Back) {
+        BackHandler(enabled = !outlineOpen) { vm.flush(); navigation.onBack() }
+    }
 
     ReaderChrome(
-        kicker = state.kicker,
-        title = state.title,
-        progress = state.progress,
+        kicker = state.kicker.ifEmpty { hint?.kicker.orEmpty() },
+        title = state.title.ifEmpty { hint?.title.orEmpty() },
+        progress = if (state.loading) hint?.progress ?: 0f else state.progress,
         barVisible = barVisible || outlineOpen,
-        read = state.read,
+        read = if (state.loading) hint?.read ?: false else state.read,
         textSizeSp = sizeSp,
-        onBack = { vm.flush(); onBack() },
+        navigation = if (navigation is ReaderNavigation.Back) ReaderNavigation.Back { vm.flush(); navigation.onBack() } else navigation,
         onOutline = { outlineOpen = true },
         onTextSize = { vm.stepTextSize(it, TextSizes.defaultFor(widthDp)) },
         onToggleRead = { vm.setRead(!state.read) },
@@ -181,7 +197,7 @@ public fun ReaderScreen(
     ) {
         // A new key builds a fresh web view after a renderer crash.
         key(generation) { ReaderWebView(controller, Modifier.fillMaxSize()) }
-        if (state.missing) MissingEdition(onBack)
+        if (state.missing) MissingEdition((navigation as? ReaderNavigation.Back)?.onBack)
     }
 
     if (outlineOpen) {
@@ -198,7 +214,7 @@ public fun ReaderScreen(
 }
 
 @Composable
-private fun MissingEdition(onBack: () -> Unit) {
+private fun MissingEdition(onBack: (() -> Unit)?) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("This edition isn't on this phone", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.onBackground)
         Text(
@@ -207,7 +223,7 @@ private fun MissingEdition(onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
         )
-        androidx.compose.material3.TextButton(onClick = onBack) { Text("Back to library") }
+        if (onBack != null) androidx.compose.material3.TextButton(onClick = onBack) { Text("Back to library") }
     }
 }
 
@@ -252,8 +268,16 @@ internal fun OutlineKind.shortLabel(): String = when (this) {
 private fun openWebLink(context: android.content.Context, url: String) {
     if (!ReaderEvents.isWebUrl(url)) return
     try {
-        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, url.toUri())
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, "No browser found to open this link", Toast.LENGTH_SHORT).show()
     }
 }
+
+/** What the library already knows about an edition, so the reader's bar can show it from the first frame. */
+public data class ReaderHint(
+    public val kicker: String,
+    public val title: String,
+    public val progress: Float,
+    public val read: Boolean,
+)
