@@ -1,13 +1,34 @@
 package com.ofirpaz.digestdesk
 
 import android.app.Application
+import com.ofirpaz.digestdesk.core.data.DeskData
 import com.ofirpaz.digestdesk.core.security.AndroidVault
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 
 class DigestDeskApp : Application() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
-     * The encrypted vault. Created lazily on first use because generating the Keystore key can take a
-     * moment (up to a second with a secure chip). Always touch it off the main thread.
+     * The encrypted vault. Created lazily because generating the Keystore key can take a moment (up to
+     * a second with a secure chip). Always touch it off the main thread.
      */
     val androidVault: AndroidVault by lazy { AndroidVault.create(this) }
+
+    /**
+     * The encrypted local storage. It starts opening as soon as the app starts, so it is usually ready
+     * by the time the library is on screen. A failure is held until someone awaits it, and the library
+     * then shows an error instead of crashing.
+     */
+    val data: Deferred<DeskData> by lazy {
+        scope.async { DeskData.open(this@DigestDeskApp, androidVault.vault) }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        data // start opening now
+    }
 }

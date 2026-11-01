@@ -34,6 +34,9 @@ public data class LibraryEdition(
     /** For example `Issue 5`. */
     public val label: String get() = "${kind.label} $number"
 
+    /** The small-caps line above a title, for example `ISSUE 5 · THU 29 OCT`. */
+    public val kicker: String get() = "${label.uppercase()} · ${LibraryGrouping.dayLabel(date)}"
+
     /** `2026-10` for grouping by month. */
     public val monthKey: String get() = date.take(7)
 }
@@ -45,6 +48,15 @@ public object LibraryGrouping {
     /** Groups an already-sorted (newest first) list by month, keeping the order. */
     public fun byMonth(editions: List<LibraryEdition>, locale: Locale = Locale.ENGLISH): List<LibraryMonth> =
         editions.groupBy { it.monthKey }.map { (key, items) -> LibraryMonth(key, monthTitle(key, locale), items) }
+
+    /** `2026-10-29` becomes `THU 29 OCT`. Falls back to the date itself for anything unexpected. */
+    public fun dayLabel(date: String, locale: Locale = Locale.ENGLISH): String = try {
+        val d = LocalDate.parse(date)
+        "${d.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.SHORT, locale)}"
+            .uppercase(locale)
+    } catch (_: Exception) {
+        date
+    }
 
     /** `2026-10` becomes `October 2026`. Falls back to the key itself for anything unexpected. */
     public fun monthTitle(key: String, locale: Locale = Locale.ENGLISH): String = try {

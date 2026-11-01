@@ -93,3 +93,28 @@ class EditionJsonTest {
         assertNull(ReadingTime.parse("quick read"))
     }
 }
+
+class LibraryLabelsTest {
+    private fun edition(kind: EditionKind, n: Int, date: String) = LibraryEdition(
+        id = "x", kind = kind, number = n, date = date, title = "T", dek = "D", visibleMinutes = 5, fullMinutes = 9,
+        read = false, progress = 0f, quizType = null, audience = "all",
+    )
+
+    @Test
+    fun `kicker shows kind number and day`() {
+        assertEquals("ISSUE 5 · THU 29 OCT", edition(EditionKind.Issue, 5, "2026-10-29").kicker)
+        assertEquals("SPOTLIGHT 1 · MON 2 NOV", edition(EditionKind.Spotlight, 1, "2026-11-02").kicker)
+    }
+
+    @Test
+    fun `odd dates do not crash`() {
+        assertEquals("ISSUE 1 · not-a-date", edition(EditionKind.Issue, 1, "not-a-date").kicker)
+    }
+
+    @Test
+    fun `edition ids are checked`() {
+        assertTrue(EditionIds.isValid("issue-5"))
+        assertTrue(EditionIds.isValid("spotlight-12"))
+        for (bad in listOf("", "../x", "a/b", ".x", "-x", "a b", "x".repeat(65))) assertTrue(bad, !EditionIds.isValid(bad))
+    }
+}
