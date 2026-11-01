@@ -1,0 +1,28 @@
+.wrap{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--grid:#e3e6ec}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .wrap{--s1:#3987e5;--s2:#d95926;--s3:#199e70;--grid:#2a2f38}}
+:root[data-theme="dark"] .wrap{--s1:#3987e5;--s2:#d95926;--s3:#199e70;--grid:#2a2f38}
+.fig [hidden]{display:none!important}
+.fig{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px 12px 10px;margin:14px 0;min-width:0}
+.fig h3{font-family:var(--label);font-weight:600;font-size:.92rem;margin:0 0 2px;letter-spacing:.01em}
+.fig .src{font-family:var(--label);font-size:.8rem;color:var(--muted);letter-spacing:.01em;margin:0 0 8px}
+.fig .ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 6px;font-family:var(--label);font-size:.82rem;color:var(--muted)}
+.fig .seg{display:inline-flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.fig .seg button{font:inherit;color:var(--ink);background:transparent;border:0;padding:5px 10px;cursor:pointer;border-right:1px solid var(--rule)}
+.fig .seg button:last-child{border-right:0}
+.fig .seg button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+.fig .seg button:focus-visible,.fig input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fig label{display:inline-flex;align-items:center;gap:8px}
+.fig input[type=range]{width:120px;accent-color:var(--accent)}
+.fig .val{font-family:var(--mono);font-size:.78rem;color:var(--ink);min-width:3.5em}
+.fig .plot{position:relative}
+.fig svg{display:block;width:100%;height:auto;overflow:visible}
+.fig .ax text{font-family:var(--label);font-size:12px;fill:var(--muted)}
+.fig .ax line{stroke:var(--grid);stroke-width:1}
+.fig .ax .base{stroke:var(--muted);stroke-width:1}
+.fig .lab{font-family:var(--label);font-size:12.5px;font-weight:600}
+.fig .tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:6px 8px;font-family:var(--label);font-size:.78rem;color:var(--ink);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.fig .tip .sw{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.fig .cap{font-size:.88rem;color:var(--muted);margin:8px 0 0;line-height:1.45}
+.fig .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--label);font-size:.8rem;color:var(--ink);margin:2px 0 4px}
+.fig .legend span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--c);margin-right:6px;vertical-align:middle}
+@media (prefers-reduced-motion: reduce){.fig *{transition:none!important}}

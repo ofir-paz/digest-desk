@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://digest-desk.local/schema/run-status",
+  "title": "run-status",
+  "description": "status/run.json — the task's current or last run (task-owned).",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "state": {
+      "enum": [
+        "writing",
+        "done",
+        "skipped",
+        "delayed",
+        "failed"
+      ]
+    },
+    "edition": {
+      "type": "string",
+      "pattern": "^(issue|spotlight)-[1-9][0-9]*$"
+    },
+    "kind": {
+      "enum": [
+        "issue",
+        "spotlight"
+      ]
+    },
+    "slot": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "until": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$"
+    },
+    "note": {
+      "type": "string"
+    },
+    "at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    }
+  },
+  "required": [
+    "schema",
+    "state",
+    "at"
+  ],
+  "additionalProperties": true
+}

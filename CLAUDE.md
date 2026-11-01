@@ -1,0 +1,53 @@
+# Digest Desk (Android)
+
+Digest Desk is a native Android reader for Ofir's ML Paper Digest. A scheduled Claude task in the cloud writes the digest twice a week: a Spotlight on Monday and an Issue on Thursday, both at 07:46 Asia/Jerusalem.
+
+Ofir reads it on a Galaxy Z Fold 8 Ultra and switches between the cover screen and the inner screen. He is a data scientist and an ML master's student in deep-learning theory, with a strong math background. The project came from a Cowork chat that built the web version (a claude.ai artifact) and a Custom Tab wrapper. **There is no Android app code yet.**
+
+## Read before planning anything
+
+1. `docs/01-product-brief.md`: what to build, Ofir's requests verbatim, acceptance criteria, phases
+2. `docs/02-architecture.md`: stack, offline-first data flow, sync engine, edition renderer, testing
+3. `docs/03-design.md`: visual direction, Fold layouts, sidebar toggle, ADHD reading helpers
+4. `docs/04-data-contract.md`: the sync repo layout and file formats, shared with the cloud task
+5. `docs/05-digest-task.md`: how the cloud task works and the cutover plan
+
+Reference material is in `reference/`. It covers behavior, not design: the old UI is what Ofir rejected. Sample data is in `seed-data-repo/`. Use it for development and as test fixtures.
+
+## Non-negotiables
+
+- **Native.** Use Kotlin, Jetpack Compose and Material 3, with no browser chrome anywhere. The only WebView is the edition-body renderer inside the reader, and it must not look or behave like a browser (see 02 → Edition renderer).
+- **Offline-first.** The UI reads only from Room and DataStore. Only the sync layer touches the network. Every downloaded edition must open in airplane mode.
+- **The data contract is shared.** A cloud task you don't control reads and writes the same repo. Don't rename paths or fields. Make additive changes only, and log each one in the changelog at the end of `docs/04-data-contract.md`, so Ofir can relay them to the Cowork chat that maintains the task.
+- **One writer per file.** The app writes only under `user/`. The task writes `editions/`, `feedback/` and `status/`. This is what keeps sync conflict-free.
+- **Never fire, edit or delete the scheduled digest task.** Each run writes a real edition and emails Ofir's friends. Leave it to the Cowork chat.
+- **Secrets.** Never commit signing keys, tokens or API keys. `signing/` and `local.properties` are git-ignored. Tokens on the device live in Keystore-backed encrypted storage and must never reach logs. The **app repo is public** (Ofir's decision), so nothing personal may be committed to it: no edition content, reading state, saved papers or screenshots of them. `seed-data-repo/{editions,user,status}/`, `reference/desk-export/` and `reference/web-desk/screenshots/` are git-ignored for that reason. They exist only on Ofir's machine, for development and tests. The separate **data repo stays private**, because editions contain personal notes. Fresh clones won't have the seed data, so tests that need it must skip cleanly or use synthetic fixtures committed under the app's test sources.
+- **Verify on the real device.** Install with adb on the Fold over wireless debugging. Before calling reader work done:
+  - check both screens;
+  - fold and unfold mid-paragraph;
+  - toggle the sidebar mid-paragraph;
+  - test airplane mode.
+
+  Take screenshots with `adb exec-out screencap -p > /tmp/shot.png`, then look at the image. Show Ofir screenshots at each milestone.
+
+## Conventions
+
+- applicationId `com.ofirpaz.digestdesk`. Debug builds use the suffix `.dev` so both can be installed side by side.
+- minSdk 31. compileSdk and targetSdk are the latest stable.
+- Use a Gradle version catalog (`gradle/libs.versions.toml`). Look up current stable versions; don't trust any version written in these docs.
+- Schedule logic runs in `ZoneId.of("Asia/Jerusalem")`. Stored instants are UTC ISO-8601 (`2026-11-05T05:46:00Z`).
+- Kotlin style: official conventions, explicit API visibility in core modules, no `!!` in production code.
+- Commits are small, with messages that say why.
+
+## Commands
+
+Fill these in once the project exists: build, install on the Fold, unit tests, screenshot tests, lint, baseline profile.
+
+## Status
+
+- [ ] Phase 1: foundation and offline reader (seed data, both screens, sidebar toggle, position continuity)
+- [ ] Phase 2: GitHub sync, onboarding, background sync, new-edition notifications. After this, tell Ofir: "cutover stage B is ready".
+- [ ] Phase 3: reading helpers (ADHD) and read-aloud
+- [ ] Phase 4: papers and Zotero; quizzes (MCQ and written)
+- [ ] Phase 5: schedule controls and requests. After this, tell Ofir: "cutover stage C is ready".
+- [ ] Phase 6: polish, performance, release build

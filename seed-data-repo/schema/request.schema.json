@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://digest-desk.local/schema/request",
+  "title": "request",
+  "description": "user/requests/<request-id>.json — a request from the app (app-owned, immutable; delete to cancel while pending).",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{4,64}$"
+    },
+    "type": {
+      "enum": [
+        "now",
+        "next"
+      ]
+    },
+    "format": {
+      "enum": [
+        "spotlight",
+        "issue"
+      ]
+    },
+    "audience": {
+      "enum": [
+        "me",
+        "all"
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "source": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "type",
+    "createdAt"
+  ],
+  "additionalProperties": true,
+  "if": {
+    "properties": {
+      "type": {
+        "const": "now"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "format",
+      "audience"
+    ]
+  }
+}

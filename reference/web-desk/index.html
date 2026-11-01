@@ -1,0 +1,42 @@
+<title>ML Digest Desk</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="app.css">
+<div id="app" class="shell" data-mode="single">
+  <section class="pane-list" aria-label="Library">
+    <header class="list-head" id="listHead">
+      <div class="brand"><span>ML Paper Digest</span><span id="live" class="live"><i></i>Connecting…</span></div>
+      <h1 class="view-title">Editions</h1>
+    </header>
+    <div class="list-body" id="listBody">
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+      <p class="note">Loading your editions…</p>
+    </div>
+    <nav class="tabbar" id="tabbar" role="tablist" aria-label="Sections">
+      <button type="button" class="tab" role="tab" data-act="tab" data-tab="editions" aria-selected="true"><span class="ic"></span>Editions</button>
+      <button type="button" class="tab" role="tab" data-act="tab" data-tab="papers" aria-selected="false"><span class="ic"></span>Papers</button>
+      <button type="button" class="tab" role="tab" data-act="tab" data-tab="quizzes" aria-selected="false"><span class="ic"></span>Quizzes<span class="badge" hidden></span></button>
+      <button type="button" class="tab" role="tab" data-act="tab" data-tab="schedule" aria-selected="false"><span class="ic"></span>Schedule</button>
+    </nav>
+  </section>
+  <section class="pane-read" aria-label="Reader">
+    <header class="read-bar" id="readBar">
+      <button type="button" class="iconbtn read-back" data-act="back" aria-label="Back to the list"></button>
+      <div class="read-label" id="readLabel"><b>Reader</b><span>Pick an edition</span></div>
+      <button type="button" class="iconbtn" data-act="fs" data-d="-1" aria-label="Smaller text"></button>
+      <button type="button" class="iconbtn" data-act="fs" data-d="1" aria-label="Larger text"></button>
+      <button type="button" class="iconbtn" data-act="outline" aria-label="Sections in this edition"></button>
+    </header>
+    <div class="read-progress" id="readProg"><i></i></div>
+    <div class="read-scroll" id="readScroll">
+      <article class="ed" id="ed"><div class="read-empty"><div>Pick an edition from the list to read it here.</div></div></article>
+      <footer class="read-foot" id="readFoot" hidden></footer>
+    </div>
+  </section>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Details" hidden><div class="sheet-body" id="sheetBody"></div></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="charts.js"></script>
+<script src="app.js"></script>

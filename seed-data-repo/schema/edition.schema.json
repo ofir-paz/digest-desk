@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://digest-desk.local/schema/edition",
+  "title": "edition",
+  "description": "editions/<id>/edition.json — catalog entry for one edition (task-owned).",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^(issue|spotlight)-[1-9][0-9]*$"
+    },
+    "kind": {
+      "enum": [
+        "issue",
+        "spotlight"
+      ]
+    },
+    "n": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dek": {
+      "type": "string"
+    },
+    "rt": {
+      "type": "string"
+    },
+    "file": {
+      "const": "edition.html"
+    },
+    "papers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "authors": {
+            "type": "string"
+          },
+          "lab": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https?://"
+          },
+          "arxiv": {
+            "type": "string",
+            "pattern": "^([0-9]{4}\\.[0-9]{4,5}(v[0-9]+)?|[a-z-]+(\\.[A-Z]{2})?/[0-9]{7})?$"
+          },
+          "slot": {
+            "enum": [
+              "FRESH",
+              "ACCEPTED",
+              "FOUNDATIONAL"
+            ]
+          },
+          "field": {
+            "type": "string"
+          },
+          "venue": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "deep",
+              "quick",
+              "spotlight"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "arxiv",
+          "slot",
+          "field",
+          "venue",
+          "role"
+        ]
+      }
+    },
+    "quiz": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[qs][1-9][0-9]*$"
+            },
+            "type": {
+              "enum": [
+                "mcq",
+                "open"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "challenge": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "count"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "also": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dyk": {
+      "type": "string"
+    },
+    "audience": {
+      "enum": [
+        "all",
+        "me"
+      ]
+    },
+    "request": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{4,64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "kind",
+    "n",
+    "date",
+    "title",
+    "dek",
+    "rt",
+    "file",
+    "papers",
+    "quiz",
+    "audience",
+    "createdAt"
+  ],
+  "additionalProperties": true
+}

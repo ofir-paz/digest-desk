@@ -1,0 +1,31 @@
+# Secrets: never commit
+signing/*
+!signing/README.md
+*.p12
+*.jks
+*.keystore
+*.pass
+local.properties
+secrets.properties
+
+# Personal data: this repo is public. Edition content and reading state
+# belong in the private data repo (seed-data-repo/ becomes it). The folders
+# stay on disk for local development and tests, but are never committed.
+/seed-data-repo/editions/
+/seed-data-repo/user/
+/seed-data-repo/status/
+/reference/desk-export/
+/reference/web-desk/screenshots/
+
+# Gradle / Android Studio
+.gradle/
+build/
+/captures
+.externalNativeBuild/
+.cxx/
+.idea/
+*.iml
+.kotlin/
+
+# OS
+.DS_Store
