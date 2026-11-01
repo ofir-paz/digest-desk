@@ -3,6 +3,8 @@ package com.ofirpaz.digestdesk
 import android.app.Application
 import com.ofirpaz.digestdesk.core.data.DeskData
 import com.ofirpaz.digestdesk.core.security.AndroidVault
+import com.ofirpaz.digestdesk.feature.reader.DeskDataReaderStore
+import com.ofirpaz.digestdesk.feature.reader.ReaderStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +28,9 @@ class DigestDeskApp : Application() {
     val data: Deferred<DeskData> by lazy {
         scope.async { DeskData.open(this@DigestDeskApp, androidVault.vault) }
     }
+
+    /** What the reader needs from storage, waiting for the storage to finish opening if it hasn't. */
+    suspend fun readerStore(): ReaderStore = DeskDataReaderStore(data.await())
 
     override fun onCreate() {
         super.onCreate()

@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ofirpaz.digestdesk.core.model.EditionDetail
-import com.ofirpaz.digestdesk.core.model.LibraryEdition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,17 +26,17 @@ import kotlinx.coroutines.withContext
  * decrypted from disk.
  */
 @Composable
-fun InspectDialog(app: DigestDeskApp, edition: LibraryEdition, onDismiss: () -> Unit) {
+fun InspectDialog(app: DigestDeskApp, id: String, onDismiss: () -> Unit) {
     var detail: EditionDetail? by remember { mutableStateOf(null) }
     var pageChars: Int? by remember { mutableStateOf(null) }
     var failed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(edition.id) {
+    LaunchedEffect(id) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val repo = app.data.await().editions
-                detail = repo.detail(edition.id)
-                pageChars = repo.editionHtml(edition.id)?.length
+                detail = repo.detail(id)
+                pageChars = repo.editionHtml(id)?.length
             }.onFailure { failed = true }
         }
     }
@@ -45,7 +44,7 @@ fun InspectDialog(app: DigestDeskApp, edition: LibraryEdition, onDismiss: () -> 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        title = { Text(edition.label) },
+        title = { Text(detail?.let { "${it.kind.label} ${it.meta.n}" } ?: id) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val d = detail

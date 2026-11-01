@@ -64,7 +64,7 @@ In Claude's cloud container, Maven Central can answer HTTP 429. A user-level Gra
 - [ ] Phase 1: foundation and offline reader (seed data, both screens, sidebar toggle, position continuity)
   - [x] 1a foundation: project, design system, encrypted vault and database. 30 unit tests, lint and the R8 release build pass. Confirmed on the Fold on 2026-11-01: all 13 on-device self-test checks pass, master key in StrongBox.
   - [x] 1b importer and library: importer matches real Chromium block-for-block, encrypted database and files, zip import, library screen with search and filters; 121 unit tests pass, including end to end on the real editions. Confirmed on the Fold on 2026-11-01: five real issues imported, pages decrypt, papers map, 75 blocks in Issue 1.
-  - [ ] 1c reader
+  - [~] 1c reader: web page tested in real Chromium (16 tests), secure web view host, reader screen with outline, text size, saved position, read at 93%, older/newer; 166 unit tests pass. Still to confirm on the Fold, including fold/unfold mid-paragraph and airplane mode.
   - [ ] 1d adaptive layouts and sidebar toggle
   - [ ] 1e personal data: export, import, edit, wipe
 - [ ] Phase 2: GitHub sync, onboarding, background sync, new-edition notifications. After this, tell Ofir: "cutover stage B is ready".

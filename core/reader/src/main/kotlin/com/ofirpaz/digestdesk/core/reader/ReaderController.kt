@@ -147,6 +147,7 @@ public class ReaderController(
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean = true
 
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                shellReady = false
                 _events.tryEmit(ReaderEvent.RendererGone)
                 return true   // handled: the app survives and rebuilds the reader
             }
@@ -156,7 +157,8 @@ public class ReaderController(
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(view, "DeskBridge", setOf(ReaderOrigin.ORIGIN)) { _, message, origin, isMainFrame, _ ->
-                if (!isMainFrame || origin.toString() != ReaderOrigin.ORIGIN || message.type != WebMessageCompat.TYPE_STRING) {
+                // Compare scheme and host, not the text of the origin, which can differ by a trailing slash.
+                if (!isMainFrame || !ReaderOrigin.isAllowed(origin.scheme, origin.host) || message.type != WebMessageCompat.TYPE_STRING) {
                     return@addWebMessageListener
                 }
                 val event = message.data?.let(ReaderEvents::parse) ?: return@addWebMessageListener
@@ -171,6 +173,15 @@ public class ReaderController(
             _events.tryEmit(ReaderEvent.Failed(null, "web view too old"))
         }
         return view
+    }
+
+    /** Stops the page's timers while the app is in the background. */
+    public fun pause() {
+        webView?.onPause()
+    }
+
+    public fun resume() {
+        webView?.onResume()
     }
 
     /** Tears the view down. Safe to call twice. */

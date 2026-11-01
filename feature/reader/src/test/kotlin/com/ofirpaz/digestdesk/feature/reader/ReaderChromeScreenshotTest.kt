@@ -1,0 +1,64 @@
+package com.ofirpaz.digestdesk.feature.reader
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.ofirpaz.digestdesk.core.designsystem.DeskTheme
+import com.ofirpaz.digestdesk.core.designsystem.ThemeMode
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class ReaderChromeScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Composable
+    private fun Chrome(barVisible: Boolean, read: Boolean = false, progress: Float = 0.42f) {
+        val snackbar = remember { SnackbarHostState() }
+        ReaderChrome(
+            kicker = "ISSUE 5 · THU 29 OCT", title = "How many bits is an invented network?",
+            progress = progress, barVisible = barVisible, read = read, textSizeSp = 18f,
+            onBack = {}, onOutline = {}, onTextSize = {}, onToggleRead = {}, snackbar = snackbar,
+        ) {
+            // Stands in for the web page.
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(start = 24.dp, end = 24.dp, top = 140.dp)) {
+                Text("The page is drawn here by the web view.", color = MaterialTheme.colorScheme.onBackground)
+            }
+        }
+    }
+
+    private fun shot(name: String, mode: ThemeMode = ThemeMode.Light, content: @Composable () -> Unit) {
+        compose.setContent { DeskTheme(mode = mode) { content() } }
+        compose.onNode(isRoot()).captureRoboImage("build/outputs/roborazzi/reader-$name.png")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun barLight() = shot("bar-light") { Chrome(barVisible = true) }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun barDark() = shot("bar-dark", ThemeMode.Dark) { Chrome(barVisible = true, read = true) }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun barHidden() = shot("bar-hidden") { Chrome(barVisible = false, progress = 0.7f) }
+
+    @Test @Config(qualifiers = "w840dp-h900dp-xxhdpi")
+    fun barWide() = shot("bar-inner") { Chrome(barVisible = true) }
+}
