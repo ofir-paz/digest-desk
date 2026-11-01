@@ -1,0 +1,70 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+// Release signing comes from ~/.gradle/gradle.properties, never from the repo. If the properties
+// are missing the release build is produced unsigned, which is fine for checking that it compiles.
+val keystorePath: String? = providers.gradleProperty("DESK_STORE_FILE").orNull
+
+android {
+    namespace = "com.ofirpaz.digestdesk"
+
+    defaultConfig {
+        applicationId = "com.ofirpaz.digestdesk"
+        // The old wrapper app was versionCode 1. Anything 2 or higher installs over it.
+        versionCode = 2
+        versionName = "0.1.0"
+        manifestPlaceholders["appLabel"] = "Digest Desk"
+    }
+
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = providers.gradleProperty("DESK_STORE_PASSWORD").get()
+                keyAlias = providers.gradleProperty("DESK_KEY_ALIAS").get()
+                keyPassword = providers.gradleProperty("DESK_KEY_PASSWORD").get()
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Installs beside the release app.
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Digest Desk (dev)"
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+dependencies {
+    implementation(project(":core:security"))
+    implementation(project(":core:data"))
+    implementation(project(":core:designsystem"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.kotlinx.coroutines.android)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+}
