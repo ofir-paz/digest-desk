@@ -481,7 +481,9 @@
       if (!nav) { nav = el('div', 'secnav'); foot.insertBefore(nav, foot.firstChild); foot.hidden = false; }
       nav.textContent = '';
       var prev = el('button', 'sn-prev', '‹ Previous'); prev.type = 'button'; prev.disabled = at === 0;
-      var next = el('button', 'sn-next', at < groups.length - 1 ? 'Next: ' + groups[at + 1].title + ' ›' : 'End of edition'); next.type = 'button'; next.disabled = at >= groups.length - 1;
+      var next = el('button', 'sn-next'); next.type = 'button'; next.disabled = at >= groups.length - 1;
+      next.appendChild(el('small', null, at < groups.length - 1 ? 'Next ›' : 'End'));
+      next.appendChild(el('span', null, at < groups.length - 1 ? groups[at + 1].title : 'That was the last section'));
       prev.addEventListener('click', function () { go(at - 1); });
       next.addEventListener('click', function () { go(at + 1); });
       var dots = el('div', 'sn-dots');

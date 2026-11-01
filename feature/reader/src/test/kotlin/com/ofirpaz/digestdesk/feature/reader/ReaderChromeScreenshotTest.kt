@@ -31,13 +31,12 @@ class ReaderChromeScreenshotTest {
     val compose = createComposeRule()
 
     @Composable
-    private fun Chrome(barVisible: Boolean, read: Boolean = false, progress: Float = 0.42f) {
+    private fun Chrome(barVisible: Boolean, read: Boolean = false, progress: Float = 0.42f, navigation: ReaderNavigation = ReaderNavigation.Back {}) {
         val snackbar = remember { SnackbarHostState() }
         ReaderChrome(
             kicker = "ISSUE 5 · THU 29 OCT", title = "How many bits is an invented network?",
             progress = progress, barVisible = barVisible, read = read,
-            navigation = ReaderNavigation.Back {}, onOutline = {}, onReading = {}, helpersOn = true, onToggleHelpers = {},
-            onToggleRead = {}, onShare = {}, snackbar = snackbar,
+            navigation = navigation, actions = ReaderActions({}, {}, {}, {}, {}, {}, {}), helpersOn = true, snackbar = snackbar,
         ) {
             // Stands in for the web page.
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(start = 24.dp, end = 24.dp, top = 140.dp)) {
@@ -68,13 +67,25 @@ class ReaderChromeScreenshotTest {
         compose.setContent {
             DeskTheme(mode = ThemeMode.Light) {
                 Chrome(barVisible = true)
-                ReadingSheet(
-                    prefs = ReadingPrefs.preset("focus", ReadingPrefs()), onChange = {}, textSizeSp = 18f, onTextSize = {},
-                    theme = ThemeMode.System, onTheme = {}, onReadAloud = {}, onDismiss = {},
-                )
+                FocusSheet(prefs = ReadingPrefs.preset("focus", ReadingPrefs()), onChange = {}, onDismiss = {})
             }
         }
         compose.waitForIdle()
-        com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/reader-sheet.png")
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/reader-focus-sheet.png")
     }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun textSheet() {
+        compose.setContent {
+            DeskTheme(mode = ThemeMode.Dark) {
+                Chrome(barVisible = true)
+                TextSheet(ReadingPrefs(), {}, 18f, {}, ThemeMode.Dark, {}, wideScreen = false, onDismiss = {})
+            }
+        }
+        compose.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/reader-text-sheet.png")
+    }
+
+    @Test @Config(qualifiers = "w704dp-h780dp-night-xxhdpi")
+    fun innerRail() = shot("inner-rail", ThemeMode.Dark) { Chrome(barVisible = true, navigation = ReaderNavigation.Sidebar(false, {}, {})) }
 }

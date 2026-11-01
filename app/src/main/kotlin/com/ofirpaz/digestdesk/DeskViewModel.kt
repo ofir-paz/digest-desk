@@ -72,6 +72,10 @@ class DeskViewModel(private val app: DigestDeskApp) : ViewModel() {
     val saved: StateFlow<List<SavedPaper>> = fromData(emptyList()) { it.user.observeSaved() }
     val allPapers: StateFlow<List<PaperInEdition>> = fromData(emptyList()) { it.editions.allPapers() }
 
+    val topics: StateFlow<Topics> = fromData(Topics(emptyList(), 0, 0, 0)) { d ->
+        combine(d.editions.allPapers(), d.editions.count(), d.user.observeSaved()) { papers, n, saved -> TopicMaker.make(papers, n, saved.size) }
+    }
+
     val quizzes: StateFlow<List<QuizRow>> = fromData(emptyList()) { d ->
         combine(d.editions.quizEditions(), d.user.observeQuizzes(), d.user.observeFeedback()) { eds, states, fb ->
             eds.map { QuizRow(it, states[it.quizId], fb[it.quizId]) }

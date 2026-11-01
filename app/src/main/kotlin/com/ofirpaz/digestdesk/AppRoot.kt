@@ -118,7 +118,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
     }
     val sidebarVisible = when {
         !wide -> openId == null
-        openId == null -> true          // nothing to read yet: the list is the point
+        openId == null -> true
         landscape -> landscapeChoice ?: true
         else -> portraitChoice ?: false
     }
@@ -162,6 +162,12 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
         when (dest) {
             Dest.Library -> {
                 val quizLabels by desk.quizLabels.collectAsStateWithLifecycle()
+                val topics by desk.topics.collectAsStateWithLifecycle()
+                val onTopic: (String) -> Unit = { t -> library.onSearchOpen(true); library.onQuery(t) }
+                // With nothing open on the inner screen the library has the whole width; topics fill the extra room.
+                val fullWidth = wide && openId == null
+                val sideTopics = fullWidth && config.screenWidthDp - RailWidth.value >= 1000
+                Row(modifier) {
                 LibraryScreen(
                     state = libraryState,
                     onQuery = library::onQuery,
@@ -171,17 +177,24 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                     onToggleRead = { library.toggleRead(it.id, it.read) },
                     onImport = { pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                     onMessageShown = library::onMessageShown,
-                    modifier = modifier,
+                    modifier = Modifier.weight(1f),
                     listState = listState,
                     selectedId = openId,
                     status = status,
                     onRefresh = if (sync?.connected == true) desk::syncNow else null,
                     quizLabels = quizLabels,
                     onConnect = if (sync?.connected == false) ({ connecting = true }) else null,
+                    topContent = if (fullWidth && !sideTopics && topics.words.isNotEmpty() && !libraryState.searchOpen) ({ TopicCloud(topics, compact = true, onTopic = onTopic) }) else null,
                     extraMenu = { dismiss ->
                         if (BuildConfig.DEBUG) DropdownMenuItem(text = { Text("Security self-test (debug)") }, onClick = { dismiss(); showSelfTest = true })
                     },
                 )
+                if (sideTopics && topics.words.isNotEmpty()) {
+                    Box(Modifier.width(360.dp).fillMaxHeight().statusBarsPadding().padding(top = 24.dp, end = 24.dp)) {
+                        TopicCloud(topics, compact = false, onTopic = onTopic)
+                    }
+                }
+                }
             }
             Dest.Papers -> PapersScreen(desk, onOpenSection = { id, block -> open(id, block) }, modifier = modifier.statusBarsPadding())
             Dest.Quizzes -> QuizzesScreen(desk, onOpenQuiz = { open(it, JUMP_TO_QUIZ) }, modifier = modifier.statusBarsPadding())
@@ -194,7 +207,13 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
     BackHandler(enabled = !wide && openId == null && dest != Dest.Library) { dest = Dest.Library }
 
     Box(Modifier.fillMaxSize()) {
-        AdaptiveScaffold(
+        if (wide && openId == null) {
+            // Nothing to read: the rail and the chosen screen take the whole display.
+            Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Rail(dest) { dest = it }
+                Pane(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else AdaptiveScaffold(
             wide = wide,
             pushes = pushes,
             sidebarVisible = sidebarVisible,
@@ -226,7 +245,8 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                     store = app::readerStore,
                     hint = libraryState.months.flatMap { it.editions }.firstOrNull { it.id == id }
                         ?.let { ReaderHint(it.kicker, it.title, it.progress, it.read) },
-                    navigation = if (wide) ReaderNavigation.Sidebar(sidebarVisible) { setSidebar(!sidebarVisible) } else ReaderNavigation.Back { openId = null },
+                    navigation = if (wide) ReaderNavigation.Sidebar(sidebarVisible, onToggle = { setSidebar(!sidebarVisible) }, onClose = { openId = null })
+                    else ReaderNavigation.Back { openId = null },
                     onOpenEdition = { open(it) },
                     theme = theme,
                     onTheme = desk::setTheme,
@@ -237,8 +257,6 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                         if (BuildConfig.DEBUG) DropdownMenuItem(text = { Text("Inspect edition (debug)") }, onClick = { dismiss(); inspecting = id })
                     },
                 )
-            } else if (wide) {
-                EmptyReader()
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 24.dp else 96.dp))
@@ -271,17 +289,5 @@ private fun Rail(dest: Dest, onDest: (Dest) -> Unit) {
             NavigationRailItem(selected = d == dest, onClick = { onDest(d) }, icon = { Icon(d.icon, contentDescription = null) }, label = { Text(d.label) })
         }
         Box(Modifier.padding(bottom = 12.dp))
-    }
-}
-
-@Composable
-private fun EmptyReader() {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Pick an edition to read", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.onBackground)
-        Muted("Saved papers and quizzes open here too.", Modifier.padding(top = 8.dp))
     }
 }

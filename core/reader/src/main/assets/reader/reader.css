@@ -343,3 +343,14 @@ mjx-container[jax="SVG"] path[data-c], mjx-container[jax="SVG"] use[data-c] {
 .foot.sec-notlast .nav{display:none}
 
 ::highlight(speak){background-color:var(--accent-soft);color:inherit}
+
+/* Every tappable thing in the page answers the touch: a quick press-in and a tint. */
+.ed button,.foot button,.ed details.deeper>summary,.ed a{transition:transform .12s var(--ease),background-color .15s,opacity .15s}
+.ed .mcq-opt:active:not(:disabled),.foot button:active:not(:disabled),.ed .qsubmit:active{transform:scale(.97);background-color:var(--accent-soft)}
+.ed .bm:active{transform:scale(.88)}
+.ed details.deeper>summary:active{opacity:.6}
+.ed a:active{background-color:var(--accent-soft);border-radius:3px}
+.ed .mcq-opt.is-picked{transform:none}
+@media (prefers-reduced-motion:reduce){.ed button:active,.foot button:active{transform:none}}
+.foot .sn-next span{-webkit-line-clamp:1}
+.foot .sn-prev{align-items:center}

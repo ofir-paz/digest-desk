@@ -97,6 +97,7 @@ public fun LibraryScreen(
     onRefresh: (() -> Unit)? = null,
     quizLabels: Map<String, QuizLabel> = emptyMap(),
     onConnect: (() -> Unit)? = null,
+    topContent: (@Composable () -> Unit)? = null,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -127,6 +128,7 @@ public fun LibraryScreen(
                 item(key = "header") {
                     Header(state, status, onQuery, onSearchOpen, onImport, onRefresh, extraMenu)
                 }
+                if (topContent != null) item(key = "top") { topContent() }
                 // Filters only make sense once there is something to filter.
                 if (!state.storageError && (state.loading || state.totalEditions > 0)) {
                     item(key = "filters") {

@@ -112,12 +112,7 @@ fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modi
         }
 
         item(key = "look-label") { SectionLabel("Look") }
-        item(key = "theme") {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                val modes = listOf(ThemeMode.System to "Auto", ThemeMode.Light to "Light", ThemeMode.Sepia to "Sepia", ThemeMode.Dark to "Dark")
-                modes.forEachIndexed { i, (m, l) -> SegmentedButton(selected = theme == m, onClick = { a.theme(m) }, shape = SegmentedButtonDefaults.itemShape(i, modes.size)) { Text(l) } }
-            }
-        }
+        item(key = "theme") { com.ofirpaz.digestdesk.core.designsystem.ThemeSwatches(theme, a.theme) }
         item(key = "look-note") { Muted("Text size, fonts and reading helpers are under Aa in the reader.") }
 
         item(key = "conn-label") { SectionLabel("Connections") }

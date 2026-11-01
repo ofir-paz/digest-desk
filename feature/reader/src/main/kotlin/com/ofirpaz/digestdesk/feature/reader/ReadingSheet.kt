@@ -1,19 +1,24 @@
 package com.ofirpaz.digestdesk.feature.reader
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -21,129 +26,170 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.ofirpaz.digestdesk.core.designsystem.DeskTheme
 import com.ofirpaz.digestdesk.core.designsystem.ThemeMode
+import com.ofirpaz.digestdesk.core.designsystem.ThemeSwatches
 import kotlin.math.roundToInt
 
-/**
- * The "Aa" sheet: theme, text and the reading helpers. Every change shows at once on the page behind it,
- * which stays visible (the sheet has no dark scrim).
- */
+/** "Aa": the everyday settings only. Theme, size, font, line spacing, column width. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReadingSheet(
+internal fun TextSheet(
     prefs: ReadingPrefs,
     onChange: (ReadingPrefs) -> Unit,
     textSizeSp: Float,
     onTextSize: (Int) -> Unit,
     theme: ThemeMode,
     onTheme: (ThemeMode) -> Unit,
-    onReadAloud: () -> Unit,
+    wideScreen: Boolean,
     onDismiss: () -> Unit,
 ) {
-    // Any hand-made change becomes the custom preset and switches helpers on.
-    val edit: (ReadingPrefs) -> Unit = { onChange(it.copy(preset = "custom", enabled = true)) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-        scrimColor = Color.Black.copy(alpha = 0.08f),
-    ) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), scrimColor = Color.Black.copy(alpha = 0.08f)) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            ThemeSwatches(theme, onTheme)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Reading", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Text("Helpers", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = prefs.enabled, onCheckedChange = { onChange(prefs.copy(enabled = it)) }, modifier = Modifier.semantics { contentDescription = "Reading helpers on or off" })
-            }
-            Label("Presets")
-            Chips(ReadingPrefs.PRESETS + ("custom" to "Custom"), prefs.preset.takeIf { prefs.enabled } ?: "off") { name ->
-                if (name == "custom") onChange(prefs.copy(enabled = true, preset = "custom")) else onChange(ReadingPrefs.preset(name, prefs))
-            }
-            Text(
-                "Try them and keep what helps. Evidence for each is mixed; letter spacing has the best support (for dyslexia).",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Section("Theme")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                val modes = listOf(ThemeMode.System to "Auto", ThemeMode.Light to "Light", ThemeMode.Sepia to "Sepia", ThemeMode.Dark to "Dark")
-                modes.forEachIndexed { i, (mode, label) ->
-                    SegmentedButton(selected = theme == mode, onClick = { onTheme(mode) }, shape = SegmentedButtonDefaults.itemShape(i, modes.size)) { Text(label) }
-                }
-            }
-
-            Section("Text")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Size", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text("Text size", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 OutlinedButton(onClick = { onTextSize(-1) }, enabled = TextSizes.canShrink(textSizeSp)) { Text("A−") }
                 Text("${textSizeSp.toInt()}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 14.dp))
                 OutlinedButton(onClick = { onTextSize(1) }, enabled = TextSizes.canGrow(textSizeSp)) { Text("A+") }
             }
-            Label("Font")
-            Chips(ReadingPrefs.FONTS, prefs.font) { edit(prefs.copy(font = it)) }
-            Slide("Line spacing", prefs.lineHeight, 1.3f..2.2f, "%.1f".format(prefs.lineHeight)) { edit(prefs.copy(lineHeight = it)) }
-            Slide("Letter spacing", prefs.letter, 0f..0.12f, if (prefs.letter < 0.005f) "Normal" else "+%.2f em".format(prefs.letter)) { edit(prefs.copy(letter = it)) }
-            Slide("Word spacing", prefs.word, 0f..0.32f, if (prefs.word < 0.01f) "Normal" else "+%.2f em".format(prefs.word)) { edit(prefs.copy(word = it)) }
-            Slide("Paragraph spacing", prefs.para, 0.5f..2f, "%.1f em".format(prefs.para)) { edit(prefs.copy(para = it)) }
-            Toggle("Wide column", "Longer lines on the inner screen", prefs.wide) { edit(prefs.copy(wide = it)) }
-
-            Section("Helpers")
-            Label("Tint")
-            Chips(ReadingPrefs.TINTS, prefs.tint) { edit(prefs.copy(tint = it)) }
-            if (prefs.tint != "none") Slide("Tint strength", prefs.tintStrength.toFloat(), 10f..100f, "${prefs.tintStrength}%") { edit(prefs.copy(tintStrength = it.roundToInt())) }
-
-            Toggle("Focus ruler", "A clear band over the lines you're reading", prefs.ruler) { edit(prefs.copy(ruler = it)) }
-            if (prefs.ruler) {
-                Slide("Band height", prefs.rulerLines.toFloat(), 1f..5f, "${prefs.rulerLines} lines", steps = 3) { edit(prefs.copy(rulerLines = it.roundToInt())) }
-                Slide("Dim around it", prefs.rulerDim.toFloat(), 0f..80f, "${prefs.rulerDim}%") { edit(prefs.copy(rulerDim = it.roundToInt())) }
-            }
-            Toggle("Paragraph spotlight", "Fades everything but the paragraph you're on", prefs.spotlight) { edit(prefs.copy(spotlight = it)) }
-            if (prefs.spotlight) Slide("Fade others", prefs.spotDim.toFloat(), 0f..80f, "${prefs.spotDim}%") { edit(prefs.copy(spotDim = it.roundToInt())) }
-            if (prefs.ruler || prefs.spotlight) Slide("Reading line", prefs.rulerPos.toFloat(), 25f..60f, "${prefs.rulerPos}% down") { edit(prefs.copy(rulerPos = it.roundToInt())) }
-            Toggle("Fixation bolding", "Bolds the start of each word. Some readers like it; studies show no clear gain.", prefs.bold) { edit(prefs.copy(bold = it)) }
-            if (prefs.bold) Slide("Bold part", prefs.boldStrength.toFloat(), 20f..60f, "${prefs.boldStrength}%") { edit(prefs.copy(boldStrength = it.roundToInt())) }
-            Toggle("One section at a time", "Next and Previous at the bottom", prefs.sections) { edit(prefs.copy(sections = it)) }
-            Toggle("Focus timer", "A gentle nudge after ${prefs.timerMinutes} minutes", prefs.timer) { edit(prefs.copy(timer = it)) }
-            if (prefs.timer) Chips(listOf("10", "15", "25", "45").map { it to "$it min" }, prefs.timerMinutes.toString()) { edit(prefs.copy(timerMinutes = it.toInt())) }
-            Toggle("Distraction-free", "Hides the bars. Tap the top edge to bring them back.", prefs.distractionFree) { edit(prefs.copy(distractionFree = it)) }
-
-            Section("Read aloud")
-            Slide("Speed", prefs.speechRate, 0.7f..2f, "%.1f×".format(prefs.speechRate)) { onChange(prefs.copy(speechRate = (it * 10).roundToInt() / 10f)) }
-            Button(onClick = onReadAloud, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Read aloud from here")
-            }
+            Chips(ReadingPrefs.FONTS, prefs.font) { onChange(prefs.copy(font = it)) }
+            Slide("Line spacing", prefs.lineHeight, 1.3f..2.2f, "%.1f".format(prefs.lineHeight)) { onChange(prefs.copy(lineHeight = it)) }
+            if (wideScreen) Toggle("Wide column", "Longer lines on the inner screen", prefs.wide) { onChange(prefs.copy(wide = it)) }
         }
     }
 }
 
+/**
+ * The glasses button: focus helpers. Presets first; under them each helper is one switch, with its
+ * fine-tuning folded away under "Adjust".
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Section(title: String) {
-    HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Text(title.uppercase(), style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.primary)
+internal fun FocusSheet(prefs: ReadingPrefs, onChange: (ReadingPrefs) -> Unit, onDismiss: () -> Unit) {
+    val edit: (ReadingPrefs) -> Unit = { onChange(it.copy(preset = "custom", enabled = true)) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false), scrimColor = Color.Black.copy(alpha = 0.08f)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Focus helpers", style = MaterialTheme.typography.titleLarge)
+                    Text("Try one, keep what helps.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = prefs.enabled && prefs.anyOn, onCheckedChange = { on -> onChange(if (on && !prefs.anyOn) ReadingPrefs.preset("focus", prefs) else prefs.copy(enabled = on)) },
+                    modifier = Modifier.semantics { contentDescription = "All focus helpers on or off" })
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PRESET_CARDS.forEach { (key, title, detail) ->
+                    PresetCard(title, detail, selected = prefs.enabled && prefs.preset == key) { onChange(ReadingPrefs.preset(key, prefs)) }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Helper("Focus ruler", "A clear band over the lines you're reading", prefs.ruler, { edit(prefs.copy(ruler = it)) }) {
+                Slide("Band height", prefs.rulerLines.toFloat(), 1f..5f, "${prefs.rulerLines} lines", steps = 3) { edit(prefs.copy(rulerLines = it.roundToInt())) }
+                Slide("Dim around it", prefs.rulerDim.toFloat(), 0f..80f, "${prefs.rulerDim}%") { edit(prefs.copy(rulerDim = it.roundToInt())) }
+                Slide("Position", prefs.rulerPos.toFloat(), 25f..60f, "${prefs.rulerPos}% down") { edit(prefs.copy(rulerPos = it.roundToInt())) }
+            }
+            Helper("Paragraph spotlight", "Fades everything but the paragraph you're on", prefs.spotlight, { edit(prefs.copy(spotlight = it)) }) {
+                Slide("Fade others", prefs.spotDim.toFloat(), 0f..80f, "${prefs.spotDim}%") { edit(prefs.copy(spotDim = it.roundToInt())) }
+            }
+            val spaced = prefs.letter > 0.005f || prefs.word > 0.01f || prefs.para > 0.55f
+            Helper("Extra spacing", "More room between letters, words and paragraphs", spaced, { on ->
+                edit(if (on) prefs.copy(letter = 0.04f, word = 0.1f, para = 1.2f) else prefs.copy(letter = 0f, word = 0f, para = 0.5f))
+            }) {
+                Slide("Letters", prefs.letter, 0f..0.12f, "+%.2f em".format(prefs.letter)) { edit(prefs.copy(letter = it)) }
+                Slide("Words", prefs.word, 0f..0.32f, "+%.2f em".format(prefs.word)) { edit(prefs.copy(word = it)) }
+                Slide("Paragraphs", prefs.para, 0.5f..2f, "%.1f em".format(prefs.para)) { edit(prefs.copy(para = it)) }
+            }
+            Helper("Tint", "A soft colour behind the text", prefs.tint != "none", { edit(prefs.copy(tint = if (it) "cream" else "none")) }) {
+                Chips(ReadingPrefs.TINTS.drop(1), prefs.tint) { edit(prefs.copy(tint = it)) }
+                Slide("Strength", prefs.tintStrength.toFloat(), 10f..100f, "${prefs.tintStrength}%") { edit(prefs.copy(tintStrength = it.roundToInt())) }
+            }
+            Helper("Bold word starts", "Some readers like it; studies show no clear gain", prefs.bold, { edit(prefs.copy(bold = it)) }) {
+                Slide("Bold part", prefs.boldStrength.toFloat(), 20f..60f, "${prefs.boldStrength}%") { edit(prefs.copy(boldStrength = it.roundToInt())) }
+            }
+            Helper("One section at a time", "Previous and Next at the bottom", prefs.sections, { edit(prefs.copy(sections = it)) })
+            Helper("Focus timer", "A gentle nudge after ${prefs.timerMinutes} minutes", prefs.timer, { edit(prefs.copy(timer = it)) }) {
+                Chips(listOf("10", "15", "25", "45").map { it to "$it min" }, prefs.timerMinutes.toString()) { edit(prefs.copy(timerMinutes = it.toInt())) }
+            }
+            Helper("Distraction-free", "Hides the bars. Tap the top edge to bring them back.", prefs.distractionFree, { edit(prefs.copy(distractionFree = it)) })
+        }
+    }
 }
 
+private val PRESET_CARDS = listOf(
+    Triple("off", "Off", "Plain reading"),
+    Triple("calm", "Calm", "Spacing and a tint"),
+    Triple("focus", "Focus", "Ruler and spotlight"),
+    Triple("deep", "Deep focus", "One section, ruler, timer, no bars"),
+    Triple("listen", "Listen", "Read aloud with highlight"),
+)
+
 @Composable
-private fun Label(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+private fun PresetCard(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface, label = "preset")
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.width(132.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, minLines = 2, maxLines = 2)
+        }
+    }
+}
+
+/** One helper: a switch, and when it has settings, an "Adjust" fold that is closed until asked. */
+@Composable
+private fun Helper(title: String, detail: String, on: Boolean, onToggle: (Boolean) -> Unit, adjust: (@Composable () -> Unit)? = null) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = on, onCheckedChange = onToggle)
+        }
+        if (adjust != null && on) {
+            val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+            Row(
+                Modifier.clickable(role = Role.Button, onClickLabel = if (open) "Hide settings" else "Adjust") { open = !open }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Adjust", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp).rotate(turn))
+            }
+            AnimatedVisibility(open) { Column(Modifier.padding(start = 4.dp)) { adjust() } }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -156,7 +202,7 @@ private fun Chips(options: List<Pair<String, String>>, selected: String, onPick:
 
 @Composable
 private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -168,7 +214,7 @@ private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (B
 @Composable
 private fun Slide(title: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, steps: Int = 0, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(Modifier.fillMaxWidth()) {
             Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

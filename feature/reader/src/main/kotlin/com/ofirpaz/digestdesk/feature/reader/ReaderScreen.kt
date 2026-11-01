@@ -121,10 +121,10 @@ public fun ReaderScreen(
     var generation by remember { mutableIntStateOf(0) }
     var barVisible by remember { mutableStateOf(true) }
     var outlineOpen by remember { mutableStateOf(false) }
-    var sheetOpen by remember { mutableStateOf(false) }
+    var textOpen by remember { mutableStateOf(false) }
+    var focusOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     var shellSeen by remember { mutableStateOf(false) }
-    var barListening by remember { mutableStateOf(false) }
     var readyId by remember { mutableStateOf<String?>(null) }
     var peek by remember { mutableIntStateOf(0) }
 
@@ -147,7 +147,6 @@ public fun ReaderScreen(
             // A negative target means "the quiz".
             val block = if (target >= 0) target else state.outline.lastOrNull { it.kind == OutlineKind.Quiz }?.blockIndex
             block?.let(controller::scrollToBlock)
-            barVisible = false
             onJumpDone()
         }
     }
@@ -176,12 +175,13 @@ public fun ReaderScreen(
     LaunchedEffect(sizeSp, density.fontScale) { controller.setFontSize(sizeSp * density.fontScale) }
 
     val distractionFree = helpers.enabled && helpers.distractionFree
+    val wide = navigation is ReaderNavigation.Sidebar
     val direction = LocalLayoutDirection.current
-    val insets = WindowInsets.safeDrawing
-    val top = with(density) { insets.getTop(this).toDp() } + if (distractionFree) 8.dp else ReaderTopBarHeight
+    val insets = WindowInsets.safeDrawing   // includes the camera cutout, which stays when the status bar hides
+    val top = with(density) { insets.getTop(this).toDp() } + if (distractionFree) 8.dp else readerTopBarHeight(wide)
     val bottom = with(density) { insets.getBottom(this).toDp() }
     val left = with(density) { insets.getLeft(this, direction).toDp() }
-    val right = with(density) { insets.getRight(this, direction).toDp() }
+    val right = with(density) { insets.getRight(this, direction).toDp() } + if (wide && !distractionFree) ReaderActionRailWidth else 0.dp
     LaunchedEffect(top, bottom, left, right) { controller.setInsets(top.value, bottom.value, left.value, right.value) }
 
     // Distraction-free: system bars away too; a swipe from the edge shows them for a moment.
@@ -198,29 +198,10 @@ public fun ReaderScreen(
         if (peek > 0) { barVisible = true; delay(4_000); if (distractionFree) barVisible = false }
     }
 
-    // ---- bars: away while reading down, back on a scroll up or at the top ----
-    LaunchedEffect(readyId, editionId) {
-        barListening = false
-        barVisible = true
-        if (readyId == editionId) {
-            delay(450)
-            barListening = true
-        }
+    // ---- bars: they stay put while reading. Only distraction-free mode puts them away. ----
+    LaunchedEffect(distractionFree) {
+        if (!distractionFree) barVisible = true else { delay(1_200); barVisible = false }
     }
-    LaunchedEffect(controller, density) {
-        var travelled = 0
-        val hideAfter = (48 * density.density).toInt()
-        val showAfter = (24 * density.density).toInt()
-        controller.scrollDeltas.collect { dy ->
-            if (!barListening) { travelled = 0; return@collect }
-            if ((dy > 0) != (travelled > 0)) travelled = 0           // changed direction: start counting again
-            travelled += dy
-            if (travelled > hideAfter) barVisible = false
-            if (travelled < -showAfter && !distractionFree) barVisible = true
-        }
-    }
-    LaunchedEffect(state.progress) { if (state.progress < 0.005f && !distractionFree) barVisible = true }
-    LaunchedEffect(distractionFree, readyId) { if (distractionFree && readyId == editionId) { delay(1_200); barVisible = false } }
 
     // ---- read aloud ----
     val speech = remember { Speech(context) }
@@ -287,7 +268,7 @@ public fun ReaderScreen(
         onDispose { vm.flush(); controller.release() }
     }
     if (navigation is ReaderNavigation.Back) {
-        BackHandler(enabled = !outlineOpen && !sheetOpen) { vm.flush(); navigation.onBack() }
+        BackHandler(enabled = !outlineOpen && !textOpen && !focusOpen) { vm.flush(); navigation.onBack() }
     }
 
     val minutesLeft = state.minutes?.let { m -> kotlin.math.ceil(m * (1f - state.progress)).toInt() }
@@ -297,19 +278,30 @@ public fun ReaderScreen(
         if (timerLeft >= 0) append(" · ⏱ ${timerLeft / 60}:${"%02d".format(timerLeft % 60)}")
     }
 
+    val nav = when (navigation) {
+        is ReaderNavigation.Back -> ReaderNavigation.Back { vm.flush(); navigation.onBack() }
+        is ReaderNavigation.Sidebar -> navigation.copy(onClose = { vm.flush(); navigation.onClose() })
+    }
     ReaderChrome(
         kicker = kicker,
         title = state.title.ifEmpty { hint?.title.orEmpty() },
         progress = if (state.loading) hint?.progress ?: 0f else state.progress,
         barVisible = barVisible || outlineOpen,
         read = if (state.loading) hint?.read ?: false else state.read,
-        navigation = if (navigation is ReaderNavigation.Back) ReaderNavigation.Back { vm.flush(); navigation.onBack() } else navigation,
-        onOutline = { outlineOpen = true },
-        onReading = { sheetOpen = true },
-        helpersOn = if (helpers.anyOn) helpers.enabled else null,
-        onToggleHelpers = { vm.setHelpers(currentHelpers.copy(enabled = !currentHelpers.enabled)) },
-        onToggleRead = { vm.setRead(!state.read) },
-        onShare = { share(context, state.title, editionId) },
+        navigation = nav,
+        actions = ReaderActions(
+            onOutline = { outlineOpen = true },
+            onText = { textOpen = true },
+            onFocus = { focusOpen = true },
+            onToggleHelpers = {
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                vm.setHelpers(currentHelpers.copy(enabled = !currentHelpers.enabled))
+            },
+            onReadAloud = { readAloud() },
+            onToggleRead = { vm.setRead(!state.read) },
+            onShare = { share(context, state.title, editionId) },
+        ),
+        helpersOn = helpers.enabled && helpers.anyOn,
         snackbar = snackbar,
         modifier = modifier,
         extraMenu = extraMenu,
@@ -327,7 +319,7 @@ public fun ReaderScreen(
     ) {
         // A new key builds a fresh web view after a renderer crash.
         key(generation) { ReaderWebView(controller, Modifier.fillMaxSize()) }
-        if (state.missing) MissingEdition((navigation as? ReaderNavigation.Back)?.onBack)
+        if (state.missing) MissingEdition(if (nav is ReaderNavigation.Back) nav.onBack else (nav as ReaderNavigation.Sidebar).onClose)
         if (distractionFree && !barVisible) {
             // Tap the top edge to bring the bar back for a moment.
             Box(Modifier.fillMaxWidth().height(28.dp).clickable(role = Role.Button, onClickLabel = "Show the top bar") { peek++ })
@@ -340,22 +332,32 @@ public fun ReaderScreen(
             currentBlock = vm.lastAnchor?.block,
             onPick = { item ->
                 outlineOpen = false
-                barVisible = false
                 controller.scrollToBlock(item.blockIndex)
             },
             onDismiss = { outlineOpen = false },
         )
     }
-    if (sheetOpen) {
-        ReadingSheet(
+    if (textOpen) {
+        TextSheet(
             prefs = helpers,
             onChange = vm::setHelpers,
             textSizeSp = sizeSp,
             onTextSize = { vm.stepTextSize(it, TextSizes.defaultFor(widthDp)) },
             theme = theme,
             onTheme = onTheme,
-            onReadAloud = { sheetOpen = false; readAloud() },
-            onDismiss = { sheetOpen = false },
+            wideScreen = wide,
+            onDismiss = { textOpen = false },
+        )
+    }
+    if (focusOpen) {
+        FocusSheet(
+            prefs = helpers,
+            onChange = { next ->
+                vm.setHelpers(next)
+                // "Listen" is read-aloud: picking it starts reading from where you are.
+                if (next.preset == "listen" && helpers.preset != "listen") { focusOpen = false; readAloud() }
+            },
+            onDismiss = { focusOpen = false },
         )
     }
     if (timerDone) {

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.ofirpaz.digestdesk.core.data.DigestRequest
@@ -113,5 +115,14 @@ class ScreensScreenshotTest {
 
     @Test fun settingsNew() = shot("settings-new", ThemeMode.Dark) {
         SettingsContent(SettingsState(SyncStatus(false, null, false, null, null, null, 0)), ThemeMode.Dark, settingsActions)
+    }
+
+    @Test @Config(qualifiers = "w624dp-h780dp-night-xxhdpi")
+    fun topics() = shot("topics", ThemeMode.Dark) {
+        androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) { TopicCloud(TopicMaker.make(all + all.map { it.copy(paper = it.paper.copy(key = it.paper.key + "x")) }, 5, 2), compact = true, onTopic = {}) }
+    }
+
+    @Test fun themeSwatches() = shot("swatches") {
+        androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) { com.ofirpaz.digestdesk.core.designsystem.ThemeSwatches(ThemeMode.Dark, {}) }
     }
 }
