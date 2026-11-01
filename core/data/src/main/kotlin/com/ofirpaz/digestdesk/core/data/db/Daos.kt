@@ -74,6 +74,18 @@ internal interface EditionDao {
     @Query("SELECT * FROM paper WHERE editionId = :id ORDER BY CASE WHEN sectionIndex IS NULL THEN 1 ELSE 0 END, sectionIndex")
     suspend fun papers(id: String): List<PaperEntity>
 
+    @Query(
+        """
+        SELECT p.*, e.kind AS editionKind, e.n AS editionN, e.date AS editionDate, e.title AS editionTitle
+        FROM paper p JOIN edition e ON e.id = p.editionId
+        ORDER BY e.date DESC, CASE WHEN p.sectionIndex IS NULL THEN 1 ELSE 0 END, p.sectionIndex
+        """,
+    )
+    fun observeAllPapers(): Flow<List<PaperRow>>
+
+    @Query("SELECT id, kind, n, date, title, quizId, quizType, quizCount FROM edition WHERE quizId IS NOT NULL ORDER BY date DESC, n DESC")
+    fun observeQuizEditions(): Flow<List<QuizRow>>
+
     @Query("SELECT * FROM quiz_question WHERE editionId = :id")
     suspend fun questions(id: String): List<QuestionEntity>
 
@@ -107,4 +119,46 @@ internal interface ReadingDao {
 
     @Query("DELETE FROM reading")
     suspend fun deleteAll()
+}
+
+@Dao
+internal interface RepoDao {
+    @Query("SELECT * FROM repo_file WHERE path LIKE :prefix || '%' AND content IS NOT NULL")
+    fun observePrefix(prefix: String): Flow<List<RepoFileEntity>>
+
+    @Query("SELECT * FROM repo_file WHERE path = :path")
+    fun observe(path: String): Flow<RepoFileEntity?>
+
+    @Query("SELECT * FROM repo_file WHERE path = :path")
+    suspend fun get(path: String): RepoFileEntity?
+
+    @Query("SELECT * FROM repo_file")
+    suspend fun all(): List<RepoFileEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(file: RepoFileEntity)
+
+    @Query("DELETE FROM repo_file WHERE path = :path")
+    suspend fun delete(path: String)
+
+    @Query("DELETE FROM repo_file")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM outbox ORDER BY updatedAt")
+    suspend fun outbox(): List<OutboxEntity>
+
+    @Query("SELECT COUNT(*) FROM outbox")
+    fun observeOutboxCount(): Flow<Int>
+
+    @Query("SELECT path FROM outbox")
+    suspend fun outboxPaths(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun enqueue(change: OutboxEntity)
+
+    @Query("DELETE FROM outbox WHERE path = :path AND updatedAt = :updatedAt")
+    suspend fun dequeue(path: String, updatedAt: Long)
+
+    @Query("DELETE FROM outbox")
+    suspend fun clearOutbox()
 }

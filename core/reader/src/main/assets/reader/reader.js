@@ -81,11 +81,12 @@
         number();
         tidy();
         renderFoot();
+        if (window.DeskReader._onLoaded) window.DeskReader._onLoaded(id, opts);   // desk.js: quizzes, helpers
         window.scrollTo(0, 0);
         void ed.offsetHeight;    // layout now, so the fonts the page uses start loading
         return fontsReady().then(function () {
           if (token !== loadToken) return;
-          if (opts.anchor) scrollToAnchor(opts.anchor);
+          if (opts.anchor) { beforeJump(opts.anchor.block); scrollToAnchor(opts.anchor); }
           captureAnchor();
           root.classList.remove('is-loading');
           report(true);
@@ -216,7 +217,10 @@
     window.scrollBy(0, delta);
   }
 
+  function beforeJump(index) { if (window.DeskReader._beforeJump) window.DeskReader._beforeJump(index); }
+
   function scrollToBlock(index) {
+    beforeJump(index);
     var el = blocks[index];
     if (!el) return;
     var top = el.getBoundingClientRect().top + window.scrollY - insets.top - 8;
@@ -332,14 +336,16 @@
   // ---- Older / newer ------------------------------------------------------------------------
 
   function renderFoot() {
-    foot.textContent = '';
-    if (!nav || (!nav.older && !nav.newer)) { foot.hidden = true; return; }
-    var row = document.createElement('div');
-    row.className = 'nav';
-    row.appendChild(navButton('Older', nav.older));
-    row.appendChild(navButton('Newer', nav.newer));
-    foot.appendChild(row);
-    foot.hidden = false;
+    var old = foot.querySelector('.nav');
+    if (old) old.remove();
+    if (nav && (nav.older || nav.newer)) {
+      var row = document.createElement('div');
+      row.className = 'nav';
+      row.appendChild(navButton('Older', nav.older));
+      row.appendChild(navButton('Newer', nav.newer));
+      foot.appendChild(row);
+    }
+    foot.hidden = !foot.firstChild;
   }
 
   function navButton(label, target) {
@@ -409,8 +415,13 @@
     setInsets: setInsets,
     setNav: setNav,
     scrollToBlock: scrollToBlock,
-    scrollToAnchor: function (a) { scrollToAnchor(a); captureAnchor(); report(true); },
-    blockSelector: BLOCK_SELECTOR
+    scrollToAnchor: function (a) { beforeJump(a.block); scrollToAnchor(a); captureAnchor(); report(true); },
+    blockSelector: BLOCK_SELECTOR,
+    // For desk.js, which adds quizzes, helpers and read-aloud on top of this file.
+    _post: post,
+    _keepPlace: keepPlace,
+    _recapture: function () { captureAnchor(); report(true); },
+    _anchorBlock: function () { settle(); var b = firstVisibleBlock(); return b ? b.i : null; }
   };
 
   post({ t: 'shell' });

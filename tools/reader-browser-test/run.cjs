@@ -59,9 +59,12 @@ const server = http.createServer((req, res) => {
   const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
   let m;
   if (url.pathname === '/reader.html') return send(200, 'text/html', fs.readFileSync(path.join(ASSETS, 'reader.html')));
-  if (['/reader.css', '/reader.js', '/charts.js'].includes(url.pathname)) {
+  if (['/reader.css', '/reader.js', '/charts.js', '/desk.js', '/mathjax/tex-svg.js'].includes(url.pathname)) {
     const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
     return send(200, type, fs.readFileSync(path.join(ASSETS, url.pathname.slice(1))));
+  }
+  if ((m = /^\/fonts\/([a-z0-9-]+\.woff2)$/.exec(url.pathname)) && fs.existsSync(path.join(ASSETS, 'fonts', m[1]))) {
+    return send(200, 'font/woff2', fs.readFileSync(path.join(ASSETS, 'fonts', m[1])));
   }
   if ((m = /^\/fonts\/([a-z0-9_]+\.ttf)$/.exec(url.pathname)) && fs.existsSync(path.join(FONTS, m[1]))) {
     return send(200, 'font/ttf', fs.readFileSync(path.join(FONTS, m[1])));
@@ -199,7 +202,7 @@ const blockTop = (page, b) => page.evaluate((b) => document.querySelector(`[data
     requests.length = 0;
     const page = await openReader(browser);
     await loadEdition(page, hasReal ? 'issue-3' : 'issue-9');
-    const allowed = /^\/(reader\.html|reader\.css|reader\.js|charts\.js|fonts\/[a-z0-9_]+\.ttf|edition\/[A-Za-z0-9._-]+\.html)$/;
+    const allowed = /^\/(reader\.html|reader\.css|reader\.js|charts\.js|desk\.js|mathjax\/tex-svg\.js|fonts\/[a-z0-9_]+\.ttf|edition\/[A-Za-z0-9._-]+\.html)$/;
     const odd = requests.filter((r) => !allowed.test(r));
     eq(JSON.stringify(odd), '[]', 'unexpected requests');
     await page.context().close();
@@ -425,6 +428,109 @@ const blockTop = (page, b) => page.evaluate((b) => document.querySelector(`[data
   });
 
   // ---- pictures for people (never committed) ------------------------------------------------------
+  // ---- desk.js: saves, quizzes, feedback, helpers, read aloud ----
+
+  await test('save buttons appear on paper headings, post the paper, and do not change the numbering', async () => {
+    const page = await openReader(browser);
+    const ready = await loadEdition(page, 'issue-9');
+    const block = await page.evaluate(() => +document.querySelector('section.deep h2').dataset.b);
+    await page.evaluate((b) => window.DeskReader.setExtras({ id: 'issue-9', papers: [{ key: 'arxiv:1', block: b, saved: false }] }), block);
+    await sleep(100);
+    eq(await page.evaluate(() => document.querySelectorAll('button.bm').length), 1, 'save buttons');
+    await page.click('button.bm');
+    const saves = await msgs(page, 'save');
+    eq(JSON.stringify(saves[0]), JSON.stringify({ t: 'save', key: 'arxiv:1', on: true }), 'save message');
+    eq(await page.evaluate(() => document.querySelectorAll('[data-b]').length), ready.blocks, 'block count unchanged');
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join('; '));
+    await page.context().close();
+  });
+
+  await test('multiple choice: a tap shows right or wrong with text, posts the answer, and saved answers come back', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, 'spotlight-9');
+    await page.evaluate(() => window.DeskReader.setExtras({ id: 'spotlight-9', papers: [], quiz: { id: 's9', type: 'mcq', answers: { 2: 'A' } } }));
+    await sleep(100);
+    const q1 = await page.$$('.mcq-q');
+    const right = await q1[0].evaluate((q) => q.dataset.answer);
+    await (await q1[0].$(`.mcq-opt[data-k="${right}"]`)).click();
+    const sent = await msgs(page, 'mcq');
+    eq(JSON.stringify(sent[0]), JSON.stringify({ t: 'mcq', quiz: 's9', q: '1', k: right }), 'mcq message');
+    truthy((await q1[0].$eval('.mcq-verdict', (v) => v.textContent)).includes('Correct'), 'verdict says correct');
+    truthy(await q1[1].evaluate((q) => q.dataset.done === '1'), 'restored answer shown');
+    truthy((await page.$eval('.mcq-score', (e) => e.textContent)).includes('of'), 'score shown');
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join('; '));
+    await page.context().close();
+  });
+
+  await test('written answers: fields appear, drafts post as you type, submit posts, and feedback with maths renders', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, 'issue-9');
+    await page.evaluate(() => window.DeskReader.setExtras({ id: 'issue-9', papers: [], quiz: { id: 'q9', type: 'open', texts: { 1: 'earlier draft' }, done: false,
+      feedback: { md: '**Q1.** Good. The bound is $O(\\sqrt{n})$, and\n\n- it holds for $L \\ge 2$', summary: 'Nice work', score: 3, total: 4 } } }));
+    await sleep(100);
+    eq(await page.$eval('textarea.qa', (t) => t.value), 'earlier draft', 'restored draft');
+    await page.fill('textarea.qa', 'my new answer');
+    await sleep(900);
+    const drafts = await msgs(page, 'draft');
+    truthy(drafts.some((d) => d.text === 'my new answer' && d.quiz === 'q9' && d.q === '1'), 'draft posted: ' + JSON.stringify(drafts));
+    await page.click('.qsubmit');
+    eq((await msgs(page, 'submit')).length, 1, 'submit posted');
+    await page.waitForFunction(() => document.querySelector('.fb mjx-container svg'), null, { timeout: 10000 });
+    truthy(await page.$eval('.fb', (f) => f.textContent.includes('Nice work')), 'feedback summary shown');
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join('; '));
+    await page.context().close();
+  });
+
+  await test('helpers: ruler, spotlight, bolding, tint and spacing apply and undo without breaking maths or numbering', async () => {
+    const page = await openReader(browser);
+    const id = hasReal ? 'issue-5' : 'issue-9';
+    const ready = await loadEdition(page, id);
+    const glyphsBefore = await page.evaluate(() => document.querySelectorAll('mjx-container use').length);
+    await page.evaluate(() => window.DeskReader.setHelpers({ font: 'atkinson', lineHeight: 1.9, letter: 0.04, word: 0.1, para: 1.2, tint: 'cream', tintStrength: 70,
+      ruler: { on: true, lines: 2, dim: 45, pos: 40 }, spotlight: { on: true, dim: 60, pos: 40 }, bold: { on: true, strength: 40 } }));
+    await sleep(300);
+    truthy(await page.evaluate(() => document.querySelectorAll('.fx .fxb').length > 50), 'words bolded');
+    truthy(await page.evaluate(() => document.documentElement.classList.contains('ruler') && document.documentElement.classList.contains('spot')), 'ruler and spotlight on');
+    eq(await page.evaluate(() => document.querySelectorAll('mjx-container use').length), glyphsBefore, 'maths untouched');
+    eq(await page.evaluate(() => document.querySelectorAll('[data-b]').length), ready.blocks, 'numbering unchanged');
+    if (shotsDir) await page.screenshot({ path: path.join(shotsDir, 'reader-helpers.png') });
+    await page.evaluate(() => window.DeskReader.setHelpers({}));
+    await sleep(200);
+    eq(await page.evaluate(() => document.querySelectorAll('.fx').length), 0, 'bolding undone');
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join('; '));
+    await page.context().close();
+  });
+
+  await test('one section at a time: shows one section with Previous/Next, and a jump reveals the right section', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, 'issue-9');
+    await page.evaluate(() => window.DeskReader.setHelpers({ sections: { on: true } }));
+    await sleep(200);
+    truthy(await page.$('.secnav .sn-next'), 'section nav shown');
+    const hidden = await page.evaluate(() => document.querySelectorAll('.sec-hidden').length);
+    truthy(hidden > 0, 'other sections hidden');
+    await page.click('.sn-next');
+    truthy((await page.$eval('.sn-label', (e) => e.textContent)).startsWith('Section 2'), 'moved to section 2');
+    const last = await page.evaluate(() => document.querySelectorAll('[data-b]').length - 1);
+    await page.evaluate((b) => window.DeskReader.scrollToBlock(b), last);
+    truthy(await page.evaluate((b) => !document.querySelector(`[data-b="${b}"]`).closest('.sec-hidden'), last), 'jump target visible');
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join('; '));
+    await page.context().close();
+  });
+
+  await test('read aloud: sentences come from the reading line on, equations read their "In words" line, highlight works', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, hasReal ? 'issue-5' : 'issue-9');
+    const list = JSON.parse(await page.evaluate(() => window.DeskReader.sentences()));
+    truthy(list.length > 10, 'sentences: ' + list.length);
+    truthy(!list.some((t) => /MJX|\\frac/.test(t)), 'no raw maths read');
+    await page.evaluate(() => window.DeskReader.speakAt(3));
+    truthy(await page.evaluate(() => CSS.highlights.has('speak')), 'highlight set');
+    await page.evaluate(() => window.DeskReader.speakEnd());
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join('; '));
+    await page.context().close();
+  });
+
   if (shotsDir) {
     fs.mkdirSync(shotsDir, { recursive: true });
     const themes = {

@@ -3,7 +3,9 @@ package com.ofirpaz.digestdesk.feature.library
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +79,7 @@ private val MaxListWidth = 720.dp
  * The library: every edition, newest first, grouped by month, with filters and offline search.
  * It never blocks on a spinner: while storage opens it shows placeholder cards of the real shape.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 public fun LibraryScreen(
     state: LibraryUiState,
@@ -90,6 +93,10 @@ public fun LibraryScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     selectedId: String? = null,
+    status: LibraryStatus? = null,
+    onRefresh: (() -> Unit)? = null,
+    quizLabels: Map<String, QuizLabel> = emptyMap(),
+    onConnect: (() -> Unit)? = null,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -105,7 +112,12 @@ public fun LibraryScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        PullToRefreshBox(
+            isRefreshing = status?.refreshing == true,
+            onRefresh = { onRefresh?.invoke() },
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.widthIn(max = MaxListWidth).fillMaxSize(),
@@ -113,7 +125,7 @@ public fun LibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "header") {
-                    Header(state, onQuery, onSearchOpen, onImport, extraMenu)
+                    Header(state, status, onQuery, onSearchOpen, onImport, onRefresh, extraMenu)
                 }
                 // Filters only make sense once there is something to filter.
                 if (!state.storageError && (state.loading || state.totalEditions > 0)) {
@@ -124,12 +136,15 @@ public fun LibraryScreen(
                 when {
                     state.storageError -> item(key = "error") { StorageError() }
                     state.loading -> items(3, key = { "skeleton-$it" }) { SkeletonCard() }
-                    state.totalEditions == 0 -> item(key = "empty") { EmptyLibrary(onImport, state.importing) }
+                    state.totalEditions == 0 -> item(key = "empty") { EmptyLibrary(onImport, state.importing, onConnect, status?.syncing == true) }
                     state.shownEditions == 0 -> item(key = "none") { NoMatches(state) }
                     else -> state.months.forEach { month ->
+                        // "Quiz to do" leaves out quizzes already answered or sent.
+                        val shown = if (state.filter == LibraryFilter.QuizToDo) month.editions.filter { quizLabels[it.id]?.done != true } else month.editions
+                        if (shown.isEmpty()) return@forEach
                         item(key = "month-${month.key}") { MonthHeader(month) }
-                        items(month.editions, key = { it.id }) { edition ->
-                            EditionCard(edition, selected = edition.id == selectedId, onClick = { onOpen(edition) }, onLongClick = { onToggleRead(edition) })
+                        items(shown, key = { it.id }) { edition ->
+                            EditionCard(edition, quizLabels[edition.id], selected = edition.id == selectedId, onClick = { onOpen(edition) }, onLongClick = { onToggleRead(edition) })
                         }
                     }
                 }
@@ -141,9 +156,11 @@ public fun LibraryScreen(
 @Composable
 private fun Header(
     state: LibraryUiState,
+    status: LibraryStatus?,
     onQuery: (String) -> Unit,
     onSearchOpen: (Boolean) -> Unit,
     onImport: () -> Unit,
+    onRefresh: (() -> Unit)?,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -157,6 +174,14 @@ private fun Header(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.semantics { heading() },
                 )
+                if (status != null) {
+                    Text(
+                        status.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status.problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp).let { m -> status.onClick?.let { m.clickable(onClick = it) } ?: m },
+                    )
+                }
             }
             IconButton(onClick = { onSearchOpen(!state.searchOpen) }, modifier = Modifier.size(48.dp)) {
                 Icon(
@@ -169,6 +194,7 @@ private fun Header(
                     Icon(Icons.Default.MoreVert, contentDescription = "More options")
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onRefresh != null) DropdownMenuItem(text = { Text("Sync now") }, onClick = { menuOpen = false; onRefresh() })
                     DropdownMenuItem(text = { Text("Import editions…") }, onClick = { menuOpen = false; onImport() })
                     extraMenu { menuOpen = false }
                 }
@@ -237,7 +263,7 @@ private fun MonthHeader(month: LibraryMonth) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EditionCard(edition: LibraryEdition, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun EditionCard(edition: LibraryEdition, quiz: QuizLabel?, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val readState = when {
         edition.read -> "Read"
         edition.progress >= 0.02f -> "${(edition.progress * 100).toInt()} percent read"
@@ -276,7 +302,10 @@ private fun EditionCard(edition: LibraryEdition, selected: Boolean, onClick: () 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (quiz != null) QuizChip(quiz)
                 ReadBadge(edition)
             }
         }
@@ -313,9 +342,32 @@ private fun ReadBadge(edition: LibraryEdition) {
 
 private fun readingTime(e: LibraryEdition): String = when {
     e.visibleMinutes == null -> ""
-    e.fullMinutes != null -> "${e.visibleMinutes} min · ${e.fullMinutes} min with all deep sections"
+    e.fullMinutes != null -> "${e.visibleMinutes} min · ${e.fullMinutes} with deep dives"
     else -> "${e.visibleMinutes} min"
 }
+
+@Composable
+private fun QuizChip(q: QuizLabel) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (q.done) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (q.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Text(q.text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+    }
+}
+
+/** The quiz state on a card: "Quiz to do", "Quiz 2 of 3", "Quiz 4/5 · feedback". [done] means nothing left to answer. */
+public data class QuizLabel(val text: String, val done: Boolean)
+
+/** The quiet sync line under the title. */
+public data class LibraryStatus(
+    val text: String,
+    val problem: Boolean = false,
+    val refreshing: Boolean = false,
+    val syncing: Boolean = false,
+    val onClick: (() -> Unit)? = null,
+)
 
 // ---- States other than a list -----------------------------------------------------------------
 
@@ -338,19 +390,21 @@ private fun SkeletonCard() {
 }
 
 @Composable
-private fun EmptyLibrary(onImport: () -> Unit, importing: Boolean) {
+private fun EmptyLibrary(onImport: () -> Unit, importing: Boolean, onConnect: (() -> Unit)?, syncing: Boolean) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("No editions yet", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.onBackground)
+        Text(if (syncing) "Getting your editions…" else "No editions yet", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.onBackground)
         Text(
-            "Import a zip of your editions to start reading. Everything stays on this phone, encrypted.",
+            if (onConnect != null) "Connect your private digest repo on GitHub and editions arrive by themselves. Everything is stored on this phone, encrypted."
+            else "New editions arrive here after each digest run. Everything is stored on this phone, encrypted.",
             style = DeskTheme.type.readingBody,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(onClick = onImport, enabled = !importing, modifier = Modifier.padding(top = 8.dp)) {
-            Text(if (importing) "Importing…" else "Import editions")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+            if (onConnect != null) Button(onClick = onConnect) { Text("Connect") }
+            androidx.compose.material3.OutlinedButton(onClick = onImport, enabled = !importing) { Text(if (importing) "Importing…" else "Import a zip") }
         }
     }
 }

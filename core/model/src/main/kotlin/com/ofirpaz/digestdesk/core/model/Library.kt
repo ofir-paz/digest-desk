@@ -10,6 +10,7 @@ public enum class LibraryFilter(public val label: String) {
     Unread("Unread"),
     Issues("Issues"),
     Spotlights("Spotlights"),
+    QuizToDo("Quiz to do"),
 }
 
 /** One edition as the library list shows it. */

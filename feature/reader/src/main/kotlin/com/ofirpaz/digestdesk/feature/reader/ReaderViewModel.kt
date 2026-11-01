@@ -39,6 +39,9 @@ public data class ReaderUiState(
     /** How far through the edition, 0.0 to 1.0. Follows the page live. */
     public val progress: Float = 0f,
     public val request: LoadRequest? = null,
+    /** Minutes to read the visible layer, from the masthead. */
+    public val minutes: Int? = null,
+    public val quizId: String? = null,
     /** A one-off note for the snackbar. */
     public val message: String? = null,
 )
@@ -57,6 +60,11 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
     /** The reader's chosen text size in sp, or null until it has been read (then the screen's default applies). */
     public val textSize: StateFlow<Float?> = _textSize.asStateFlow()
 
+    private val _helpers = MutableStateFlow(ReadingPrefs())
+
+    /** Reading helper settings. */
+    public val helpers: StateFlow<ReadingPrefs> = _helpers.asStateFlow()
+
     init {
         viewModelScope.launch {
             try {
@@ -64,6 +72,42 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
             } catch (_: Exception) {
                 // Storage problems are shown by the library screen; the reader just keeps its default size.
             }
+        }
+        viewModelScope.launch {
+            try {
+                repo().observeHelpers().collect { _helpers.value = it }
+            } catch (_: Exception) {
+                // Plain reading.
+            }
+        }
+    }
+
+    public fun setHelpers(prefs: ReadingPrefs) {
+        _helpers.value = prefs
+        viewModelScope.launch { repo().putHelpers(prefs) }
+    }
+
+    public fun setSaved(pid: String, saved: Boolean) {
+        val id = _state.value.id ?: return
+        viewModelScope.launch {
+            repo().setSaved(id, pid, saved)
+            _state.update { it.copy(message = if (saved) "Saved to Papers" else "Removed from Papers") }
+        }
+    }
+
+    public fun answerMcq(quiz: String, question: String, letter: String) {
+        val id = _state.value.id ?: return
+        viewModelScope.launch { repo().answerMcq(id, quiz, question, letter) }
+    }
+
+    public fun saveDraft(quiz: String, question: String, text: String) {
+        viewModelScope.launch { repo().saveDraft(quiz, question, text) }
+    }
+
+    public fun submit(quiz: String) {
+        viewModelScope.launch {
+            repo().submit(quiz)
+            _state.update { it.copy(message = "Sent. Feedback comes with your next digest run.") }
         }
     }
 
@@ -105,6 +149,8 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
                     read = reading?.read ?: false,
                     progress = reading?.progress ?: 0f,
                     request = LoadRequest(id, anchor, ReaderNav(near.older?.toNeighbour(), near.newer?.toNeighbour()), ++serial),
+                    minutes = com.ofirpaz.digestdesk.core.model.ReadingTime.parse(detail.meta.rt)?.visibleMinutes,
+                    quizId = detail.meta.quiz?.id,
                 )
             }
         }

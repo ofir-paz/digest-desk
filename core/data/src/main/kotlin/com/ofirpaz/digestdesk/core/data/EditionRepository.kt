@@ -40,6 +40,11 @@ import java.security.MessageDigest
 import java.time.Instant
 
 /** How an import of reading state would change things: new records, records replaced because they are newer, and records kept because yours are newer or equal. */
+/** A paper as it appears in one edition. */
+public data class PaperInEdition(val paper: ParsedPaper, val edition: EditionRef, val editionTitle: String)
+
+public data class QuizEdition(val edition: EditionRef, val title: String, val quizId: String, val type: String, val count: Int)
+
 public data class MergeCounts(public val added: Int, public val replaced: Int, public val kept: Int)
 
 /** What happened when one edition was imported. */
@@ -63,6 +68,32 @@ public class EditionRepository internal constructor(
 ) {
     private val editions = db.editions()
     private val reading = db.reading()
+
+    /** Where reading changes are queued for sync. Set by [DeskData]. */
+    internal var userData: UserData? = null
+
+    private suspend fun store(r: ReadingEntity) {
+        reading.upsert(r)
+        userData?.writeReading(r.editionId, r.read, r.readAt, r.progress, r.anchorBlock, r.anchorOffset, r.updatedAt)
+    }
+
+    /** Applies a reading record from the data repo if it is newer than ours. Not queued for push: it came from there. */
+    internal suspend fun applyRemoteReading(r: ReadingRecord) {
+        val mine = reading.get(r.editionId)
+        if (mine == null || instantOf(r.updatedAt) > instantOf(mine.updatedAt)) reading.upsert(r.toEntity())
+    }
+
+    /** Every paper of every edition, newest edition first. */
+    public fun allPapers(): Flow<List<PaperInEdition>> = editions.observeAllPapers().map { rows ->
+        rows.map { PaperInEdition(it.paper.toDomain(), EditionRef(it.paper.editionId, it.editionKind, it.editionN, it.editionDate), it.editionTitle) }
+    }
+
+    /** Every edition that has a quiz, newest first. */
+    public fun quizEditions(): Flow<List<QuizEdition>> = editions.observeQuizEditions().map { rows ->
+        rows.map { QuizEdition(EditionRef(it.id, it.kind, it.n, it.date), it.title, it.quizId, it.quizType, it.quizCount) }
+    }
+
+    public suspend fun questions(editionId: String): List<ParsedQuestion> = editions.questions(editionId).map { it.toDomain() }
 
     /** The library, newest first, narrowed by [filter] and by [query] (matched against all text). */
     public fun library(filter: LibraryFilter = LibraryFilter.All, query: String = ""): Flow<List<LibraryEdition>> {
@@ -132,7 +163,7 @@ public class EditionRepository internal constructor(
     public suspend fun setRead(id: String, read: Boolean) {
         val now = Instant.ofEpochMilli(clock()).toString()
         val old = reading.get(id)
-        reading.upsert(
+        store(
             ReadingEntity(
                 editionId = id,
                 read = read,
@@ -159,7 +190,7 @@ public class EditionRepository internal constructor(
         val p = progress.coerceIn(0f, 1f)
         val crossed = p >= ReadingState.READ_THRESHOLD && (old == null || old.progress < ReadingState.READ_THRESHOLD)
         val nowRead = (old?.read ?: false) || crossed
-        reading.upsert(
+        store(
             ReadingEntity(
                 editionId = id,
                 read = nowRead,
@@ -234,6 +265,7 @@ public class EditionRepository internal constructor(
         LibraryFilter.Unread -> !e.read
         LibraryFilter.Issues -> e.kind == EditionKind.Issue
         LibraryFilter.Spotlights -> e.kind == EditionKind.Spotlight
+        LibraryFilter.QuizToDo -> e.quizType != null   // the screen then hides quizzes already done
     }
 
     private fun LibraryRow.toDomain(): LibraryEdition? {

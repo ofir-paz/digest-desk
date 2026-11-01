@@ -19,6 +19,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 
 /** How the reader's web view is locked down. Separate so it can be checked in a unit test. */
 internal object ReaderWebViewConfig {
@@ -70,7 +72,7 @@ public class ReaderController(
 
     // Latest value of each setting, replayed in this order when a page comes up.
     private val remembered = linkedMapOf<String, String>()
-    private val order = listOf("theme", "insets", "fontSize", "measure", "load")
+    private val order = listOf("theme", "insets", "fontSize", "measure", "helpers", "load", "extras")
 
     public fun setTheme(palette: Palette) {
         backgroundColor = 0xFF000000.toInt() or palette.bg
@@ -94,6 +96,33 @@ public class ReaderController(
     public fun setNav(nav: ReaderNav?): Unit = run(ReaderScript.setNav(nav))
 
     public fun scrollToBlock(index: Int): Unit = run(ReaderScript.scrollToBlock(index))
+
+    /** What the app knows about the open edition: saved papers, quiz answers, feedback. Kept and replayed. */
+    public fun setExtras(extras: kotlinx.serialization.json.JsonObject): Unit = remember("extras", ReaderScript.setExtras(extras))
+
+    /** Reading helper settings. Kept and replayed. */
+    public fun setHelpers(helpers: kotlinx.serialization.json.JsonObject): Unit = remember("helpers", ReaderScript.setHelpers(helpers))
+
+    /** The sentences from the reading line to the end, for read aloud. Empty if the page isn't ready. */
+    public fun sentences(onResult: (List<String>) -> Unit) {
+        val view = webView
+        if (!shellReady || view == null) return onResult(emptyList())
+        view.evaluateJavascript(ReaderScript.SENTENCES) { raw ->
+            onResult(
+                try {
+                    // The result is the page's JSON string, itself encoded as a JSON string.
+                    val inner = kotlinx.serialization.json.Json.parseToJsonElement(raw).jsonPrimitive.content
+                    kotlinx.serialization.json.Json.parseToJsonElement(inner).jsonArray.map { it.jsonPrimitive.content.take(4_000) }
+                } catch (_: Exception) {
+                    emptyList()
+                },
+            )
+        }
+    }
+
+    public fun speakAt(index: Int): Unit = run(ReaderScript.speakAt(index))
+
+    public fun speakEnd(): Unit = run(ReaderScript.SPEAK_END)
 
     private fun remember(key: String, script: String) {
         remembered[key] = script

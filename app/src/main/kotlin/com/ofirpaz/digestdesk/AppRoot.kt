@@ -1,5 +1,6 @@
 package com.ofirpaz.digestdesk
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -11,24 +12,29 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,38 +43,61 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ofirpaz.digestdesk.core.data.sync.SyncException
 import com.ofirpaz.digestdesk.core.designsystem.AdaptiveScaffold
 import com.ofirpaz.digestdesk.core.designsystem.Breakpoints
+import com.ofirpaz.digestdesk.core.designsystem.DeskIcons
 import com.ofirpaz.digestdesk.core.designsystem.DeskTheme
 import com.ofirpaz.digestdesk.feature.library.LibraryScreen
+import com.ofirpaz.digestdesk.feature.library.LibraryStatus
 import com.ofirpaz.digestdesk.feature.library.LibraryViewModel
 import com.ofirpaz.digestdesk.feature.reader.ReaderHint
 import com.ofirpaz.digestdesk.feature.reader.ReaderNavigation
 import com.ofirpaz.digestdesk.feature.reader.ReaderScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private val RailWidth = 72.dp
-private val ListWidth = 340.dp
+private val RailWidth = 80.dp
+private val ListWidth = 360.dp
+
+enum class Dest(val label: String, val icon: ImageVector) {
+    Library("Library", DeskIcons.Library),
+    Papers("Papers", DeskIcons.Bookmark),
+    Quizzes("Quizzes", DeskIcons.Quiz),
+    Schedule("Schedule", DeskIcons.Schedule),
+    Settings("Settings", Icons.Default.Settings),
+}
+
+/** Asks the reader to jump somewhere once the edition is shown: a block, or the quiz. */
+const val JUMP_TO_QUIZ = -1
 
 /**
- * The whole app: the library and the reader, laid out for the cover screen (one pane) or the inner screen
- * (rail, list and reader, with a sidebar the reader can hide). See [AdaptiveScaffold].
+ * The whole app. Cover screen: one screen at a time with a bottom bar, and the reader full screen.
+ * Inner screen: a rail, the list pane (the "sidebar") and the reader, with a sidebar the reader can hide.
  */
 @Composable
-fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: SharedFlow<Unit>) {
-    // Which edition is open survives rotation and the process being recreated.
+fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, sidebarShortcut: SharedFlow<Unit>, openRequests: SharedFlow<String>) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var jump by rememberSaveable { mutableStateOf<Int?>(null) }
+    var dest by rememberSaveable { mutableStateOf(Dest.Library) }
     var showSelfTest by remember { mutableStateOf(false) }
     var showMyData by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
     var inspecting by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()   // owned here so the list keeps its place while reading
     val libraryState by library.state.collectAsStateWithLifecycle()
+    val settings by desk.settings.collectAsStateWithLifecycle()
+    val theme by app.theme.collectAsState()
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val message by desk.message.collectAsStateWithLifecycle()
+    LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); desk.onMessageShown() } }
 
     val config = LocalConfiguration.current
     val wide = config.screenWidthDp >= Breakpoints.WIDE
@@ -76,7 +105,6 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
     val landscape = config.screenWidthDp > config.screenHeightDp
 
     // The sidebar choice is remembered separately for inner portrait and inner landscape, encrypted on the phone.
-    // Until chosen: shown in landscape (there is room), hidden in portrait.
     var portraitChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var landscapeChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) {
@@ -88,67 +116,135 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
             // Defaults apply.
         }
     }
-    val sidebarVisible = if (!wide) openId == null else if (landscape) landscapeChoice ?: true else portraitChoice ?: false
+    val sidebarVisible = when {
+        !wide -> openId == null
+        openId == null -> true          // nothing to read yet: the list is the point
+        landscape -> landscapeChoice ?: true
+        else -> portraitChoice ?: false
+    }
     fun setSidebar(visible: Boolean) {
         if (!wide) return
         val posture = if (landscape) "landscape" else "portrait"
         if (landscape) landscapeChoice = visible else portraitChoice = visible
         scope.launch {
-            try {
-                app.data.await().preferences.putString("layout.sidebar.$posture", visible.toString())
-            } catch (_: Exception) {
-                // The choice still applies for this session.
-            }
+            try { app.data.await().preferences.putString("layout.sidebar.$posture", visible.toString()) } catch (_: Exception) { }
         }
     }
     val toggle by rememberUpdatedState { setSidebar(!sidebarVisible) }
     LaunchedEffect(sidebarShortcut) { sidebarShortcut.collect { toggle() } }
 
-    AdaptiveScaffold(
-        wide = wide,
-        pushes = pushes,
-        sidebarVisible = sidebarVisible,
-        sidebarWidth = RailWidth + ListWidth,
-        onSidebarChange = ::setSidebar,
-        sidebar = {
-            Row(Modifier.fillMaxSize()) {
-                if (wide) Rail(onYourData = { showMyData = true })
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    LibraryHost(
-                        library, listState, selectedId = openId,
-                        onOpen = {
-                            openId = it
-                            if (wide && !pushes) setSidebar(false)   // an overlay gets out of the way once you've chosen
-                        },
-                        onSelfTest = { showSelfTest = true },
-                        onYourData = { showMyData = true },
-                    )
-                }
+    fun open(id: String, at: Int? = null) {
+        openId = id
+        jump = at
+        if (wide && !pushes) setSidebar(false)   // an overlay gets out of the way once you've chosen
+    }
+    LaunchedEffect(openRequests) { openRequests.collect { open(it) } }
+
+    // Ticks once a minute so "Updated 5 min ago" stays true.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); now = System.currentTimeMillis() } }
+    val refreshing by desk.refreshing.collectAsStateWithLifecycle()
+    val sync = settings.sync
+    val status = when {
+        sync == null -> null
+        !sync.connected -> LibraryStatus("Not connected · Connect", onClick = { connecting = true })
+        refreshing || sync.running -> LibraryStatus("Syncing…", refreshing = refreshing, syncing = true)
+        sync.errorKind == SyncException.Kind.Network -> LibraryStatus("Offline · showing saved copies", onClick = desk::syncNow)
+        sync.errorKind == SyncException.Kind.Auth -> LibraryStatus("GitHub rejected the token · Replace it", problem = true, onClick = { connecting = true })
+        sync.lastError != null -> LibraryStatus("Sync failed · Retry", problem = true, onClick = desk::syncNow)
+        else -> LibraryStatus("Updated ${ago(sync.lastSuccess, now)}")
+    }
+
+    val pickZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) library.importZip(uri) }
+
+    @Composable
+    fun Pane(modifier: Modifier) {
+        when (dest) {
+            Dest.Library -> {
+                val quizLabels by desk.quizLabels.collectAsStateWithLifecycle()
+                LibraryScreen(
+                    state = libraryState,
+                    onQuery = library::onQuery,
+                    onSearchOpen = library::onSearchOpen,
+                    onFilter = library::onFilter,
+                    onOpen = { open(it.id) },
+                    onToggleRead = { library.toggleRead(it.id, it.read) },
+                    onImport = { pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    onMessageShown = library::onMessageShown,
+                    modifier = modifier,
+                    listState = listState,
+                    selectedId = openId,
+                    status = status,
+                    onRefresh = if (sync?.connected == true) desk::syncNow else null,
+                    quizLabels = quizLabels,
+                    onConnect = if (sync?.connected == false) ({ connecting = true }) else null,
+                    extraMenu = { dismiss ->
+                        if (BuildConfig.DEBUG) DropdownMenuItem(text = { Text("Security self-test (debug)") }, onClick = { dismiss(); showSelfTest = true })
+                    },
+                )
             }
-        },
-    ) {
-        // The reader stays here in the tree whatever the layout, so folding and unfolding keeps its web view.
-        val id = openId
-        if (id != null) {
-            ReaderScreen(
-                editionId = id,
-                store = app::readerStore,
-                hint = libraryState.months.flatMap { it.editions }.firstOrNull { it.id == id }
-                    ?.let { ReaderHint(it.kicker, it.title, it.progress, it.read) },
-                navigation = if (wide) ReaderNavigation.Sidebar(sidebarVisible) { setSidebar(!sidebarVisible) } else ReaderNavigation.Back { openId = null },
-                onOpenEdition = { openId = it },
-                debuggable = BuildConfig.DEBUG,
-                extraMenu = { dismiss ->
-                    if (BuildConfig.DEBUG) {
-                        DropdownMenuItem(text = { Text("Inspect edition (debug)") }, onClick = { dismiss(); inspecting = id })
-                    }
-                },
-            )
-        } else if (wide) {
-            EmptyReader(sidebarVisible) { setSidebar(true) }
+            Dest.Papers -> PapersScreen(desk, onOpenSection = { id, block -> open(id, block) }, modifier = modifier.statusBarsPadding())
+            Dest.Quizzes -> QuizzesScreen(desk, onOpenQuiz = { open(it, JUMP_TO_QUIZ) }, modifier = modifier.statusBarsPadding())
+            Dest.Schedule -> ScheduleScreen(desk, onOpenEdition = { open(it) }, modifier = modifier.statusBarsPadding())
+            Dest.Settings -> SettingsScreen(desk, app, onConnect = { connecting = true }, onYourData = { showMyData = true }, modifier = modifier.statusBarsPadding())
         }
     }
 
+    // On the cover screen, back from another tab goes to the library first.
+    BackHandler(enabled = !wide && openId == null && dest != Dest.Library) { dest = Dest.Library }
+
+    Box(Modifier.fillMaxSize()) {
+        AdaptiveScaffold(
+            wide = wide,
+            pushes = pushes,
+            sidebarVisible = sidebarVisible,
+            sidebarWidth = RailWidth + ListWidth,
+            onSidebarChange = ::setSidebar,
+            sidebar = {
+                if (wide) {
+                    Row(Modifier.fillMaxSize()) {
+                        Rail(dest) { dest = it }
+                        Pane(Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Pane(Modifier.weight(1f))
+                        NavigationBar {
+                            Dest.entries.forEach { d ->
+                                NavigationBarItem(selected = d == dest, onClick = { dest = d }, icon = { Icon(d.icon, contentDescription = null) }, label = { Text(d.label) })
+                            }
+                        }
+                    }
+                }
+            },
+        ) {
+            // The reader stays here in the tree whatever the layout, so folding and unfolding keeps its web view.
+            val id = openId
+            if (id != null) {
+                ReaderScreen(
+                    editionId = id,
+                    store = app::readerStore,
+                    hint = libraryState.months.flatMap { it.editions }.firstOrNull { it.id == id }
+                        ?.let { ReaderHint(it.kicker, it.title, it.progress, it.read) },
+                    navigation = if (wide) ReaderNavigation.Sidebar(sidebarVisible) { setSidebar(!sidebarVisible) } else ReaderNavigation.Back { openId = null },
+                    onOpenEdition = { open(it) },
+                    theme = theme,
+                    onTheme = desk::setTheme,
+                    jumpToBlock = jump,
+                    onJumpDone = { jump = null },
+                    debuggable = BuildConfig.DEBUG,
+                    extraMenu = { dismiss ->
+                        if (BuildConfig.DEBUG) DropdownMenuItem(text = { Text("Inspect edition (debug)") }, onClick = { dismiss(); inspecting = id })
+                    },
+                )
+            } else if (wide) {
+                EmptyReader()
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 24.dp else 96.dp))
+    }
+
+    if (connecting) ConnectDialog(desk, settings.sync?.repo) { connecting = false }
     inspecting?.let { InspectDialog(app, it) { inspecting = null } }
     if (showMyData) PersonalDataDialog(app) { showMyData = false }
     if (showSelfTest) {
@@ -162,76 +258,30 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, sidebarShortcut: Shar
 }
 
 @Composable
-private fun Rail(onYourData: () -> Unit) {
+private fun Rail(dest: Dest, onDest: (Dest) -> Unit) {
     Column(
-        Modifier.width(RailWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.width(RailWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer)
             .windowInsetsPadding(WindowInsets.systemBars).padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("D", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 12.dp))
-        // Papers, Quizzes and Schedule join this rail in later phases.
-        NavigationRailItem(
-            selected = true,
-            onClick = {},
-            icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
-            label = { Text("Library") },
-        )
-        NavigationRailItem(
-            selected = false,
-            onClick = onYourData,
-            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-            label = { Text("Your data") },
-        )
+        Text("D", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 16.dp))
+        Dest.entries.forEach { d ->
+            if (d == Dest.Settings) Box(Modifier.weight(1f))
+            NavigationRailItem(selected = d == dest, onClick = { onDest(d) }, icon = { Icon(d.icon, contentDescription = null) }, label = { Text(d.label) })
+        }
+        Box(Modifier.padding(bottom = 12.dp))
     }
 }
 
 @Composable
-private fun EmptyReader(sidebarVisible: Boolean, onShowSidebar: () -> Unit) {
+private fun EmptyReader() {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Pick an edition to read", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.onBackground)
-        if (!sidebarVisible) {
-            TextButton(onClick = onShowSidebar) { Text("Show the library") }
-        }
+        Muted("Saved papers and quizzes open here too.", Modifier.padding(top = 8.dp))
     }
-}
-
-@Composable
-private fun LibraryHost(
-    library: LibraryViewModel,
-    listState: LazyListState,
-    selectedId: String?,
-    onOpen: (String) -> Unit,
-    onSelfTest: () -> Unit,
-    onYourData: () -> Unit,
-) {
-    val state by library.state.collectAsStateWithLifecycle()
-
-    // "application/octet-stream" because some file managers don't label zips correctly.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) library.importZip(uri)
-    }
-
-    LibraryScreen(
-        state = state,
-        onQuery = library::onQuery,
-        onSearchOpen = library::onSearchOpen,
-        onFilter = library::onFilter,
-        onOpen = { onOpen(it.id) },
-        onToggleRead = { library.toggleRead(it.id, it.read) },
-        onImport = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
-        onMessageShown = library::onMessageShown,
-        listState = listState,
-        selectedId = selectedId,
-        extraMenu = { dismiss ->
-            DropdownMenuItem(text = { Text("Your data…") }, onClick = { dismiss(); onYourData() })
-            if (BuildConfig.DEBUG) {
-                DropdownMenuItem(text = { Text("Security self-test (debug)") }, onClick = { dismiss(); onSelfTest() })
-            }
-        },
-    )
 }

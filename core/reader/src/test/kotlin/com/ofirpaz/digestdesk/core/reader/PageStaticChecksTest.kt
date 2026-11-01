@@ -35,7 +35,7 @@ class PageStaticChecksTest {
     fun `the stylesheet never loads anything from elsewhere`() {
         val urls = Regex("""url\(([^)]*)\)""").findAll(css).map { it.groupValues[1].trim('"', '\'') }.toList()
         assertTrue(urls.isNotEmpty())
-        assertTrue("only app fonts: $urls", urls.all { it.startsWith("/fonts/") })
+        assertTrue("only app fonts: $urls", urls.all { it.startsWith("/fonts/") || it.matches(Regex("fonts/[a-z0-9-]+\\.woff2")) })
         assertFalse("no @import", css.contains("@import"))
     }
 
@@ -43,6 +43,6 @@ class PageStaticChecksTest {
     fun `the shell loads only its own scripts and styles`() {
         val srcs = Regex("""(?:src|href)="([^"]*)"""").findAll(html).map { it.groupValues[1] }.toList()
         assertTrue(srcs.all { !it.contains("://") && !it.startsWith("//") })
-        assertEquals(setOf("reader.css", "charts.js", "reader.js"), srcs.toSet())
+        assertEquals(setOf("reader.css", "charts.js", "reader.js", "desk.js"), srcs.toSet())
     }
 }

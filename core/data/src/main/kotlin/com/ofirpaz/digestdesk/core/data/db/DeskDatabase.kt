@@ -1,5 +1,6 @@
 package com.ofirpaz.digestdesk.core.data.db
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 
@@ -15,11 +16,16 @@ import androidx.room.RoomDatabase
         OutlineEntity::class,
         ReadingEntity::class,
         EditionFts::class,
+        RepoFileEntity::class,
+        OutboxEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    // Version 2 adds the sync tables. Existing editions and reading state are kept.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 internal abstract class DeskDatabase : RoomDatabase() {
     abstract fun editions(): EditionDao
     abstract fun reading(): ReadingDao
+    abstract fun repo(): RepoDao
 }

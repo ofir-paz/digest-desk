@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.ofirpaz.digestdesk.core.data.db.DeskDatabase
 import com.ofirpaz.digestdesk.core.data.files.EditionFileStore
+import com.ofirpaz.digestdesk.core.data.sync.SyncEngine
 import com.ofirpaz.digestdesk.core.security.DatabaseKey
 import com.ofirpaz.digestdesk.core.security.PreferenceStore
 import com.ofirpaz.digestdesk.core.security.SecretStore
@@ -27,6 +28,10 @@ public class DeskData internal constructor(
     public val secrets: SecretStore,
     /** Encrypted personal preferences such as text size. */
     public val preferences: PreferenceStore,
+    /** Saved papers, quiz answers, schedule controls and requests, plus what the digest task writes back. */
+    public val user: UserData,
+    /** Keeps everything in step with the private data repo on GitHub. */
+    public val sync: SyncEngine,
 ) {
     /**
      * Deletes everything: the database, its encryption key and every stored edition. After this the
@@ -58,7 +63,11 @@ public class DeskData internal constructor(
             val files = EditionFileStore(File(app.noBackupFilesDir, "editions"), vault)
             val secretsFile = File(app.noBackupFilesDir, "secrets.preferences_pb")
             val secrets = SecretStore.create(secretsFile, vault)
-            DeskData(app, db, files, key, secretsFile, EditionRepository(db, files), secrets, PreferenceStore(secrets))
+            val prefs = PreferenceStore(secrets)
+            val editions = EditionRepository(db, files)
+            val user = UserData(db)
+            editions.userData = user
+            DeskData(app, db, files, key, secretsFile, editions, secrets, prefs, user, SyncEngine(db, editions, secrets, prefs))
         }
     }
 }

@@ -1,0 +1,117 @@
+package com.ofirpaz.digestdesk
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.ofirpaz.digestdesk.core.data.DigestRequest
+import com.ofirpaz.digestdesk.core.data.EditionRef
+import com.ofirpaz.digestdesk.core.data.PaperInEdition
+import com.ofirpaz.digestdesk.core.data.QuizEdition
+import com.ofirpaz.digestdesk.core.data.QuizFeedback
+import com.ofirpaz.digestdesk.core.data.QuizState
+import com.ofirpaz.digestdesk.core.data.RunStatus
+import com.ofirpaz.digestdesk.core.data.SavedPaper
+import com.ofirpaz.digestdesk.core.data.ScheduleControl
+import com.ofirpaz.digestdesk.core.data.TaskInfo
+import com.ofirpaz.digestdesk.core.data.sync.SyncStatus
+import com.ofirpaz.digestdesk.core.designsystem.DeskTheme
+import com.ofirpaz.digestdesk.core.designsystem.ThemeMode
+import com.ofirpaz.digestdesk.core.model.PaperJson
+import com.ofirpaz.digestdesk.core.model.PaperMatch
+import com.ofirpaz.digestdesk.core.model.ParsedPaper
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.ZonedDateTime
+
+/** Renders each screen with made-up data, to look at (build/outputs/roborazzi). Not a substitute for the Fold. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = android.app.Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreensScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun shot(name: String, mode: ThemeMode = ThemeMode.Light, content: @Composable () -> Unit) {
+        compose.setContent {
+            DeskTheme(mode = mode) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/app-$name.png")
+    }
+
+    private val issue = EditionRef("issue-9", "issue", 9, "2026-10-29")
+    private val spot = EditionRef("spotlight-3", "spotlight", 3, "2026-11-02")
+    private val p1 = PaperJson("A synthetic paper about how wide networks learn simple functions first", "Alpha, Beta, Gamma", "Example University", "https://arxiv.org/abs/2601.00001", "2601.00001", "FRESH", "Learning theory & generalization", "Preprint", "deep")
+    private val p2 = PaperJson("Placeholder results on state-space models and long context", "Delta, Epsilon", "Sample Lab", "https://arxiv.org/abs/2601.00002", "2601.00002", "ACCEPTED", "Sequence models", "ICML 2026", "quick")
+    private val p3 = PaperJson("An old foundational paper used as a stand-in", "Zeta", "", "https://example.org/paper", "", "FOUNDATIONAL", "Optimization", "", "quick")
+
+    private val saved = listOf(
+        SavedPaper("arxiv:2601.00001", p1, issue, "2026-10-30T10:00:00Z", zotero = true, zoteroKey = "ABC"),
+        SavedPaper("arxiv:2601.00002", p2, spot, "2026-11-02T10:00:00Z", zotero = false, zoteroKey = null),
+    )
+    private val all = listOf(p1 to issue, p2 to spot, p3 to issue).mapIndexed { i, (p, e) ->
+        PaperInEdition(ParsedPaper(if (p.arxiv.isNotBlank()) "arxiv:${p.arxiv}" else "web:example", p, PaperMatch.Arxiv, i, 10 + i), e, "Synthetic edition title")
+    }
+
+    @Test fun papersSaved() = shot("papers-saved") { PapersContent(saved, all, emptySet(), true, {}, { _, _ -> }, {}, { _, _ -> }) }
+
+    @Test fun papersDark() = shot("papers-dark", ThemeMode.Dark) { PapersContent(saved, all, setOf("arxiv:2601.00002"), true, {}, { _, _ -> }, {}, { _, _ -> }) }
+
+    @Test fun papersEmpty() = shot("papers-empty") { PapersContent(emptyList(), all, emptySet(), false, {}, { _, _ -> }, {}, { _, _ -> }) }
+
+    private val quizzes = listOf(
+        QuizRow(QuizEdition(spot, "A synthetic spotlight about attention sinks", "s3", "mcq", 3), QuizState("s3", "mcq", answered = 1, score = 1, total = 3), null),
+        QuizRow(QuizEdition(issue, "What a made-up issue says about scaling", "q9", "open", 3), null, null),
+        QuizRow(
+            QuizEdition(EditionRef("spotlight-2", "spotlight", 2, "2026-10-26"), "Another placeholder spotlight", "s2", "mcq", 3),
+            QuizState("s2", "mcq", answered = 3, score = 2, total = 3, done = true, wrongConcepts = listOf("Gate timing in selective SSMs")),
+            QuizFeedback("s2", null, 2, 3, "", "Solid on the main idea; review gate timing.", listOf("Gate timing in selective SSMs")),
+        ),
+    )
+
+    @Test fun quizzes() = shot("quizzes") { QuizzesContent(quizzes, {}) }
+
+    private val actions = ScheduleActions({ _, _ -> }, { _, _ -> }, {}, { _, _, _ -> }, {}, {})
+    private val now = ZonedDateTime.of(2026, 11, 1, 12, 0, 0, 0, Slots.ZONE)
+
+    @Test fun schedule() = shot("schedule") {
+        ScheduleContent(
+            ScheduleState(
+                TaskInfo.DEFAULT,
+                ScheduleControl(skips = setOf("2026-11-05"), delays = mapOf("2026-11-09" to "2026-11-09T19:46")),
+                RunStatus("done", "spotlight-3", "2026-11-02", null, "2026-11-02T05:50:00Z", null),
+                listOf(
+                    DigestRequest("rabc", "now", "spotlight", "me", "Something on optimizers", "2026-11-01T09:00:00Z", "pending", null, null),
+                    DigestRequest("nabc", "next", null, null, "More on state-space model generalization", "2026-10-30T09:00:00Z", "done", "Covered in Issue 9", null),
+                ),
+            ),
+            fireConfigured = false, now = now, vm = actions, onOpenEdition = {},
+        )
+    }
+
+    @Test fun schedulePaused() = shot("schedule-paused", ThemeMode.Sepia) {
+        ScheduleContent(ScheduleState(control = ScheduleControl(pausedUntil = "2026-11-20")), fireConfigured = true, now = now, vm = actions, onOpenEdition = {})
+    }
+
+    private val settingsActions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {})
+
+    @Test fun settingsConnected() = shot("settings") {
+        SettingsContent(
+            SettingsState(SyncStatus(true, "someone/digest-data", false, System.currentTimeMillis() - 300_000, null, null, 2), notifications = true, zoteroUser = "123456"),
+            ThemeMode.System, settingsActions,
+        )
+    }
+
+    @Test fun settingsNew() = shot("settings-new", ThemeMode.Dark) {
+        SettingsContent(SettingsState(SyncStatus(false, null, false, null, null, null, 0)), ThemeMode.Dark, settingsActions)
+    }
+}

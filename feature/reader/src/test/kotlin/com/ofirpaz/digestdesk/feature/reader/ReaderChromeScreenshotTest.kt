@@ -35,8 +35,9 @@ class ReaderChromeScreenshotTest {
         val snackbar = remember { SnackbarHostState() }
         ReaderChrome(
             kicker = "ISSUE 5 · THU 29 OCT", title = "How many bits is an invented network?",
-            progress = progress, barVisible = barVisible, read = read, textSizeSp = 18f,
-            navigation = ReaderNavigation.Back {}, onOutline = {}, onTextSize = {}, onToggleRead = {}, snackbar = snackbar,
+            progress = progress, barVisible = barVisible, read = read,
+            navigation = ReaderNavigation.Back {}, onOutline = {}, onReading = {}, helpersOn = true, onToggleHelpers = {},
+            onToggleRead = {}, onShare = {}, snackbar = snackbar,
         ) {
             // Stands in for the web page.
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(start = 24.dp, end = 24.dp, top = 140.dp)) {
@@ -61,4 +62,19 @@ class ReaderChromeScreenshotTest {
 
     @Test @Config(qualifiers = "w840dp-h900dp-xxhdpi")
     fun barWide() = shot("bar-inner") { Chrome(barVisible = true) }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun readingSheet() {
+        compose.setContent {
+            DeskTheme(mode = ThemeMode.Light) {
+                Chrome(barVisible = true)
+                ReadingSheet(
+                    prefs = ReadingPrefs.preset("focus", ReadingPrefs()), onChange = {}, textSizeSp = 18f, onTextSize = {},
+                    theme = ThemeMode.System, onTheme = {}, onReadAloud = {}, onDismiss = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/reader-sheet.png")
+    }
 }

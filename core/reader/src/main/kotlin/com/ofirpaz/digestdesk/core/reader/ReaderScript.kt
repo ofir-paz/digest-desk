@@ -43,6 +43,16 @@ public object ReaderScript {
 
     public fun scrollToBlock(index: Int): String = call("scrollToBlock", JsonPrimitive(index))
 
+    public fun setExtras(extras: JsonObject): String = call("setExtras", extras)
+
+    public fun setHelpers(helpers: JsonObject): String = call("setHelpers", helpers)
+
+    public fun speakAt(index: Int): String = call("speakAt", JsonPrimitive(index))
+
+    public const val SENTENCES: String = "window.DeskReader && window.DeskReader.sentences ? window.DeskReader.sentences() : '[]'"
+
+    public const val SPEAK_END: String = "window.DeskReader && window.DeskReader.speakEnd && window.DeskReader.speakEnd();"
+
     private fun navJson(nav: ReaderNav): JsonObject = buildJsonObject {
         put("older", nav.older?.let(::neighbour) ?: JsonNull)
         put("newer", nav.newer?.let(::neighbour) ?: JsonNull)

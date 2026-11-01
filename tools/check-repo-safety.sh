@@ -68,8 +68,8 @@ CONTENT_DENY=(
   '(api[_-]?key|secret|token|passw(or)?d)[\"'"'"' ]*[:=][\"'"'"' ]*[A-Za-z0-9/+_=-]{20,}'
   '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
 )
-# Email addresses that are fine to have around.
-EMAIL_OK='(noreply@anthropic\.com|noreply@github\.com|@users\.noreply\.github\.com|@example\.(com|org|net)|git@github\.com)'
+# Email addresses that are fine to have around (the last is the OpenDyslexic author's public address in its font license).
+EMAIL_OK='(noreply@anthropic\.com|noreply@github\.com|@users\.noreply\.github\.com|@example\.(com|org|net)|git@github\.com|support@abbiecod\.es)'
 
 # Reads text on stdin, prints offending lines (without the matched secret) to stderr, returns 1 if any.
 scan_stream() {

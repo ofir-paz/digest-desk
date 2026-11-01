@@ -5,7 +5,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.filled.Share
+import com.ofirpaz.digestdesk.core.designsystem.DeskIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -72,14 +80,17 @@ public fun ReaderChrome(
     progress: Float,
     barVisible: Boolean,
     read: Boolean,
-    textSizeSp: Float,
     navigation: ReaderNavigation,
     onOutline: () -> Unit,
-    onTextSize: (direction: Int) -> Unit,
+    onReading: () -> Unit,
+    helpersOn: Boolean?,
+    onToggleHelpers: () -> Unit,
     onToggleRead: () -> Unit,
+    onShare: () -> Unit,
     snackbar: SnackbarHostState,
     modifier: Modifier = Modifier,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val bg = MaterialTheme.colorScheme.background
@@ -104,26 +115,31 @@ public fun ReaderChrome(
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
         ) {
-            TopBar(kicker, title, read, textSizeSp, navigation, onOutline, onTextSize, onToggleRead, extraMenu)
+            TopBar(kicker, title, read, navigation, onOutline, onReading, helpersOn, onToggleHelpers, onToggleRead, onShare, extraMenu)
         }
 
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SnackbarHost(snackbar)
+            bottomBar()
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TopBar(
     kicker: String,
     title: String,
     read: Boolean,
-    textSizeSp: Float,
     navigation: ReaderNavigation,
     onOutline: () -> Unit,
-    onTextSize: (Int) -> Unit,
+    onReading: () -> Unit,
+    helpersOn: Boolean?,
+    onToggleHelpers: () -> Unit,
     onToggleRead: () -> Unit,
+    onShare: () -> Unit,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
-    var sizeMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     // contentColor is stated outright: with a translucent surface color Material can't work out which icon
     // color matches, and icons fall back to black, which vanishes on the dark theme.
@@ -139,28 +155,29 @@ private fun TopBar(
                         IconButton(onClick = navigation.onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to library") }
                     is ReaderNavigation.Sidebar ->
                         IconButton(onClick = navigation.onToggle) {
-                            Icon(Icons.Default.Menu, contentDescription = if (navigation.visible) "Hide sidebar" else "Show sidebar")
+                            Icon(DeskIcons.Sidebar, contentDescription = if (navigation.visible) "Hide sidebar" else "Show sidebar")
                         }
                 }
                 Column(Modifier.weight(1f).semantics { heading() }, verticalArrangement = Arrangement.Center) {
                     Text(kicker, style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box {
-                    IconButton(onClick = { sizeMenu = true }) {
-                        Text("Aa", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { contentDescription = "Text size" })
+                if (helpersOn != null) {
+                    // The quick toggle: the current helpers on or off. A long press opens the settings.
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .combinedClickable(onClick = onToggleHelpers, onLongClick = onReading, role = Role.Switch)
+                            .semantics { contentDescription = if (helpersOn) "Reading helpers on" else "Reading helpers off" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            DeskIcons.Glasses, contentDescription = null,
+                            tint = if (helpersOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        )
                     }
-                    DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { onTextSize(-1) }, enabled = TextSizes.canShrink(textSizeSp)) {
-                                Text("A", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = "Smaller text" })
-                            }
-                            Text("${textSizeSp.toInt()}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp).semantics { contentDescription = "Text size ${textSizeSp.toInt()}" })
-                            IconButton(onClick = { onTextSize(1) }, enabled = TextSizes.canGrow(textSizeSp)) {
-                                Text("A", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { contentDescription = "Larger text" })
-                            }
-                        }
-                    }
+                }
+                IconButton(onClick = onReading) {
+                    Text("Aa", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { contentDescription = "Reading settings" })
                 }
                 IconButton(onClick = onOutline) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Outline") }
                 Box {
@@ -170,6 +187,11 @@ private fun TopBar(
                             text = { Text(if (read) "Mark as unread" else "Mark as read") },
                             leadingIcon = { if (read) Icon(Icons.Default.Check, contentDescription = null) },
                             onClick = { moreMenu = false; onToggleRead() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share link") },
+                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                            onClick = { moreMenu = false; onShare() },
                         )
                         extraMenu { moreMenu = false }
                     }

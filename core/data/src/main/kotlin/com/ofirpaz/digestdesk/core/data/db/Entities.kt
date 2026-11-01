@@ -141,3 +141,43 @@ internal data class LibraryRow(
     val read: Boolean,
     val progress: Float,
 )
+
+/**
+ * One file of the data repo that the app holds as JSON (everything except edition pages): task-written
+ * status and feedback, and the app's own files under `user/`. [sha] is the git blob sha last seen on (or
+ * pushed to) GitHub, or null for a local change not yet pushed. Edition files are indexed here too, with
+ * [content] null, so a pull knows what it already has.
+ */
+@Entity(tableName = "repo_file")
+internal data class RepoFileEntity(
+    @PrimaryKey val path: String,
+    val sha: String?,
+    val content: String?,
+)
+
+/** A local change to an app-owned file waiting to be pushed. [content] null means delete the file. */
+@Entity(tableName = "outbox")
+internal data class OutboxEntity(
+    @PrimaryKey val path: String,
+    val content: String?,
+    val updatedAt: Long,
+)
+
+internal data class PaperRow(
+    @androidx.room.Embedded val paper: PaperEntity,
+    val editionKind: String,
+    val editionN: Int,
+    val editionDate: String,
+    val editionTitle: String,
+)
+
+internal data class QuizRow(
+    val id: String,
+    val kind: String,
+    val n: Int,
+    val date: String,
+    val title: String,
+    val quizId: String,
+    val quizType: String,
+    val quizCount: Int,
+)
