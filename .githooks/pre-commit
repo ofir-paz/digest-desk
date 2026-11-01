@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Blocks commits that contain secrets or personal data. Install with tools/install-hooks.sh.
+exec "$(git rev-parse --show-toplevel)/tools/check-repo-safety.sh" --staged

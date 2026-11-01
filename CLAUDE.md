@@ -41,11 +41,29 @@ Reference material is in `reference/`. It covers behavior, not design: the old U
 
 ## Commands
 
-Fill these in once the project exists: build, install on the Fold, unit tests, screenshot tests, lint, baseline profile.
+One-time setup after cloning: `./tools/install-hooks.sh`. It makes git run the safety check before every commit and push. The Android SDK path goes in `local.properties` (`sdk.dir=…`, git-ignored) or in `ANDROID_HOME`. Needs JDK 17 or newer.
+
+| What | Command |
+|---|---|
+| Debug build | `./gradlew :app:assembleDebug` |
+| Unit tests | `./gradlew testDebugUnitTest` |
+| Lint | `./gradlew lint` |
+| Shrunk release build (R8) | `./gradlew :app:assembleRelease` (unsigned unless `DESK_STORE_FILE` and friends are in `~/.gradle/gradle.properties`) |
+| Install on the Fold | `adb install -r app/build/outputs/apk/debug/app-debug.apk` |
+| On-device security self-test | Open the debug app and tap "Run security self-test" |
+| Safety check | `tools/check-repo-safety.sh` (`--tracked`, `--history`, `--public-review`); its tests: `tools/test-check-repo-safety.sh` |
+| Screenshot tests, baseline profile | not set up yet |
+
+In Claude's cloud container, Maven Central can answer HTTP 429. A user-level Gradle init script (`~/.gradle/init.d`, not in the repo) that tries Google's Maven Central mirror first fixes it.
 
 ## Status
 
 - [ ] Phase 1: foundation and offline reader (seed data, both screens, sidebar toggle, position continuity)
+  - [~] 1a foundation: project, design system, encrypted vault and database built; 25 unit tests, lint and R8 release build pass. Still to confirm on the Fold: the on-device security self-test.
+  - [ ] 1b importer and library
+  - [ ] 1c reader
+  - [ ] 1d adaptive layouts and sidebar toggle
+  - [ ] 1e personal data: export, import, edit, wipe
 - [ ] Phase 2: GitHub sync, onboarding, background sync, new-edition notifications. After this, tell Ofir: "cutover stage B is ready".
 - [ ] Phase 3: reading helpers (ADHD) and read-aloud
 - [ ] Phase 4: papers and Zotero; quizzes (MCQ and written)

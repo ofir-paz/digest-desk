@@ -29,3 +29,9 @@ build/
 
 # OS
 .DS_Store
+
+# Local-only strings the safety check must block (e.g. a keystore password). Never committed.
+.safety-denylist
+# Built apps never go in git.
+*.apk
+*.aab
