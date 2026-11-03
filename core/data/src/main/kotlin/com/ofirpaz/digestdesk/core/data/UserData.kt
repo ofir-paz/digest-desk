@@ -61,6 +61,19 @@ public data class QuizFeedback(
     val wrongConcepts: List<String>,
 )
 
+/** How much you care about one subject, 1 (little) to 5 (a lot), in half steps. [detail] lists what it covers. */
+public data class Interest(val topic: String, val level: Double, val detail: String = "")
+
+/** What the digest should know about you. Synced as `user/profile.json` so the digest task can read it. */
+public data class Profile(
+    val about: String = "",
+    val research: String = "",
+    val knows: String = "",
+    val wants: String = "",
+    val interests: List<Interest> = emptyList(),
+    val updatedAt: String? = null,
+)
+
 public data class TaskSlot(val weekday: Int, val time: String, val kind: String)
 
 public data class TaskInfo(val slots: List<TaskSlot>, val enabled: Boolean, val arrivalMinutes: Pair<Int, Int>) {
@@ -300,6 +313,26 @@ public class UserData internal constructor(
         write("user/requests/$id.json", null)
     }
 
+    // ---- Profile and interests ----
+
+    public fun observeProfile(): Flow<Profile?> = repo.observe(PROFILE).map { r -> obj(r?.content)?.let(::profileFrom) }
+
+    public suspend fun saveProfile(p: Profile) {
+        val old = read(PROFILE)
+        write(PROFILE, merge(old, mapOf(
+            "schema" to 1,
+            "about" to p.about.take(4_000), "research" to p.research.take(4_000), "knows" to p.knows.take(4_000), "wants" to p.wants.take(4_000),
+            "interests" to JsonArray(p.interests.map {
+                JsonObject(mapOf(
+                    "topic" to JsonPrimitive(it.topic.take(80)),
+                    "level" to JsonPrimitive((Math.round(it.level.coerceIn(1.0, 5.0) * 2) / 2.0)),
+                    "detail" to JsonPrimitive(it.detail.take(300)),
+                ))
+            }),
+            "updatedAt" to now(),
+        )))
+    }
+
     // ---- Reading positions (called by EditionRepository) ----
 
     internal suspend fun writeReading(editionId: String, read: Boolean, readAt: String?, progress: Float, block: Int?, offset: Float?, updatedAt: String) {
@@ -328,6 +361,7 @@ public class UserData internal constructor(
 
     internal companion object {
         const val SCHEDULE = "user/control/schedule.json"
+        const val PROFILE = "user/profile.json"
         val ZONE: ZoneId = ZoneId.of("Asia/Jerusalem")
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         val pretty = Json { prettyPrint = true; prettyPrintIndent = "  " }
@@ -361,4 +395,27 @@ public class UserData internal constructor(
         fun JsonObject?.map(k: String): Map<String, JsonElement> = (this?.get(k) as? JsonObject).orEmpty()
 
     }
+}
+
+/** Reads a profile from JSON, for example one pasted from Claude. Lenient: text around the JSON is ignored. */
+public fun parseProfile(text: String): Profile? {
+    val start = text.indexOf('{')
+    val end = text.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    return UserData.obj(text.substring(start, end + 1))?.let(::profileFrom)
+        ?.takeIf { it.about.isNotBlank() || it.interests.isNotEmpty() || it.research.isNotBlank() }
+}
+
+internal fun profileFrom(o: JsonObject): Profile {
+    fun str(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+    return Profile(
+        about = str("about"), research = str("research"), knows = str("knows"), wants = str("wants"),
+        interests = (o["interests"] as? JsonArray)?.mapNotNull { e ->
+            val io = e as? JsonObject ?: return@mapNotNull null
+            val topic = (io["topic"] as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val level = (io["level"] as? JsonPrimitive)?.doubleOrNull ?: 3.0
+            Interest(topic.take(80), (Math.round(level.coerceIn(1.0, 5.0) * 2) / 2.0), (io["detail"] as? JsonPrimitive)?.content.orEmpty().take(300))
+        }.orEmpty().distinctBy { it.topic.lowercase() },
+        updatedAt = (o["updatedAt"] as? JsonPrimitive)?.content,
+    )
 }

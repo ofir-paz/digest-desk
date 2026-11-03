@@ -125,4 +125,11 @@ class ScreensScreenshotTest {
     @Test fun themeSwatches() = shot("swatches") {
         androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) { com.ofirpaz.digestdesk.core.designsystem.ThemeSwatches(ThemeMode.Dark, {}) }
     }
+
+    @Test fun profile() = shot("profile") {
+        ProfileContent(
+            com.ofirpaz.digestdesk.core.data.Profile(about = "A made-up reader: studies ML, works as a data scientist.", interests = DEFAULT_INTERESTS.take(4).mapIndexed { i, it -> it.copy(level = 5.0 - i * 1.5) }),
+            {}, {}, saved = true,
+        )
+    }
 }

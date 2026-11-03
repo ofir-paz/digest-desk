@@ -61,8 +61,6 @@ fun PersonalDataDialog(app: DigestDeskApp, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    var profile by remember { mutableStateOf("") }
-    var profileLoaded by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var exportPassphrase by remember { mutableStateOf("") }
     var pendingImport by remember { mutableStateOf<Pair<PersonalSnapshot, ImportPreview>?>(null) }
@@ -71,8 +69,6 @@ fun PersonalDataDialog(app: DigestDeskApp, onDismiss: () -> Unit) {
     var confirmWipe by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        profile = try { app.data.await().preferences.observeString(PersonalData.PROFILE_KEY).first().orEmpty() } catch (_: Exception) { "" }
-        profileLoaded = true
     }
 
     fun failure(e: Exception): String = when (e) {
@@ -127,23 +123,9 @@ fun PersonalDataDialog(app: DigestDeskApp, onDismiss: () -> Unit) {
                 Text("PRIVATE", style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Your data", style = DeskTheme.type.readingDisplay, color = MaterialTheme.colorScheme.onBackground)
                 Text(
-                    "Everything personal lives on this phone, encrypted: your reading place, preferences and what you write below. Nothing is sent anywhere.",
+                    "Everything personal lives on this phone, encrypted: your reading place, preferences and profile. Export makes a copy; your profile itself is edited under Settings, Profile & interests.",
                     style = DeskTheme.type.readingBody, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-
-                Section("About you")
-                Text("A few lines about your background and interests. It stays here, and will help personalize your digest later.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    value = profile, onValueChange = { profile = it.take(PersonalData.MAX_PROFILE_CHARS) },
-                    modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 10, enabled = profileLoaded,
-                    label = { Text("Your profile") },
-                    supportingText = { Text("${profile.length} / ${PersonalData.MAX_PROFILE_CHARS}") },
-                )
-                Button(onClick = {
-                    scope.launch {
-                        message = try { app.data.await().preferences.putString(PersonalData.PROFILE_KEY, profile); "Saved" } catch (e: Exception) { failure(e) }
-                    }
-                }, enabled = profileLoaded) { Text("Save profile") }
 
                 Section("Export")
                 Text("Make a copy of your reading state, preferences and profile. Lock it with a passphrase if it will leave your control; leave the box empty for a plain file.", style = MaterialTheme.typography.bodyMedium)

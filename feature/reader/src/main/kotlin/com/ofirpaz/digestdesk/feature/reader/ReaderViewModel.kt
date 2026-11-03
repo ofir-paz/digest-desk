@@ -42,6 +42,8 @@ public data class ReaderUiState(
     /** Minutes to read the visible layer, from the masthead. */
     public val minutes: Int? = null,
     public val quizId: String? = null,
+    /** What "Share" sends: the headline, the dek and the papers with their links. Nothing personal. */
+    public val shareText: String = "",
     /** A one-off note for the snackbar. */
     public val message: String? = null,
 )
@@ -157,6 +159,15 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
                     request = LoadRequest(id, anchor, ReaderNav(near.older?.toNeighbour(), near.newer?.toNeighbour()), ++serial),
                     minutes = com.ofirpaz.digestdesk.core.model.ReadingTime.parse(detail.meta.rt)?.visibleMinutes,
                     quizId = detail.meta.quiz?.id,
+                    shareText = buildString {
+                        append(detail.meta.title)
+                        if (detail.meta.dek.isNotBlank()) append("\n").append(detail.meta.dek)
+                        val links = detail.papers.filter { it.paper.url.isNotBlank() }
+                        if (links.isNotEmpty()) {
+                            append("\n\nPapers:")
+                            links.forEach { append("\n• ").append(it.paper.title).append("\n  ").append(it.paper.url) }
+                        }
+                    },
                 )
             }
         }

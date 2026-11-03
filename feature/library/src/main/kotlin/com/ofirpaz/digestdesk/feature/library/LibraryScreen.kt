@@ -98,6 +98,7 @@ public fun LibraryScreen(
     quizLabels: Map<String, QuizLabel> = emptyMap(),
     onConnect: (() -> Unit)? = null,
     topContent: (@Composable () -> Unit)? = null,
+    subjects: Map<String, List<String>> = emptyMap(),
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -146,7 +147,7 @@ public fun LibraryScreen(
                         if (shown.isEmpty()) return@forEach
                         item(key = "month-${month.key}") { MonthHeader(month) }
                         items(shown, key = { it.id }) { edition ->
-                            EditionCard(edition, quizLabels[edition.id], selected = edition.id == selectedId, onClick = { onOpen(edition) }, onLongClick = { onToggleRead(edition) })
+                            EditionCard(edition, quizLabels[edition.id], subjects[edition.id].orEmpty(), selected = edition.id == selectedId, onClick = { onOpen(edition) }, onLongClick = { onToggleRead(edition) })
                         }
                     }
                 }
@@ -265,7 +266,7 @@ private fun MonthHeader(month: LibraryMonth) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EditionCard(edition: LibraryEdition, quiz: QuizLabel?, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun EditionCard(edition: LibraryEdition, quiz: QuizLabel?, subjects: List<String>, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val readState = when {
         edition.read -> "Read"
         edition.progress >= 0.02f -> "${(edition.progress * 100).toInt()} percent read"
@@ -298,6 +299,7 @@ private fun EditionCard(edition: LibraryEdition, quiz: QuizLabel?, selected: Boo
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (subjects.isNotEmpty()) Subjects(subjects)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     readingTime(edition),
@@ -344,8 +346,25 @@ private fun ReadBadge(edition: LibraryEdition) {
 
 private fun readingTime(e: LibraryEdition): String = when {
     e.visibleMinutes == null -> ""
-    e.fullMinutes != null -> "${e.visibleMinutes} min · ${e.fullMinutes} with deep dives"
+    e.fullMinutes != null && e.fullMinutes != e.visibleMinutes -> "${e.visibleMinutes}–${e.fullMinutes} min"
     else -> "${e.visibleMinutes} min"
+}
+
+/** The edition's subjects as small tags: what it's about, at a glance. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Subjects(subjects: List<String>) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.semantics { contentDescription = "Subjects: " + subjects.joinToString(", ") },
+    ) {
+        subjects.take(4).forEach { s ->
+            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+                Text(s, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp).clearAndSetSemantics { })
+            }
+        }
+    }
 }
 
 @Composable

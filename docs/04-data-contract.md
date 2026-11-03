@@ -21,6 +21,7 @@ The **data repo** is the sync hub between the phone app and the cloud digest tas
 | `user/reading/<edition-id>.json` | **app** | task (optional) |
 | `user/control/schedule.json` | **app** | task |
 | `user/requests/<request-id>.json` | **app** | task |
+| `user/profile.json` (added in v1.1) | **app** | task |
 | `schema/*`, `README.md` | humans, with coordination | both |
 
 Because every file has exactly one writer, a push only ever needs a rebase onto the new head, never a content merge (02 → Push).
@@ -373,6 +374,28 @@ Rules for the app:
 - **"now"** asks for an edition immediately, in a `format` (`"spotlight"` or `"issue"`) for an `audience` (`"me"` skips the friends' copy). The task takes the oldest pending "now" request created less than 30 minutes before the run. Firing the task: see 05.
 - **"next"** is a wish for upcoming regular editions. The task uses it when it fits, then writes an outcome.
 
+### `user/profile.json` (added in v1.1)
+
+The reader's profile and topic weights, edited in the app under Settings → Profile & interests.
+
+```json
+{"schema": 1,
+ "about": "who the reader is: studies, lab, job, what they are fluent in",
+ "research": "their current research",
+ "knows": "what they already know well",
+ "wants": "what they want from the digest, and topics that win a tie",
+ "interests": [
+   {"topic": "Learning theory & generalization", "level": 5, "detail": "PAC-Bayes, NTK, double descent"},
+   {"topic": "Representation learning & geometry", "level": 2.5, "detail": "self-supervised/contrastive"}
+ ],
+ "updatedAt": "2026-11-03T10:00:00Z"}
+```
+
+- `level` is 1–5 in steps of 0.5. It replaces the hard-coded weights in the task's topic selection: treat it as sampling frequency across editions, exactly as the task's ratings work today. Landmarks are covered whatever the level.
+- `about`, `research`, `knows` and `wants` replace the task's "Who Ofir is" section. They are personal: never put them in the friends' copy.
+- If the file is missing, the task keeps using its built-in profile and weights.
+- Read it at the start of every run (with the schedule and requests).
+
 ---
 
 ## Links into the app
@@ -399,3 +422,4 @@ Rules for the app:
 ## Changelog
 
 - **v1** (2026-11-01): initial contract.
+- **v1.1** (2026-11-03): add `user/profile.json` (app-owned): the reader's profile and 1–5 topic weights. The task reads it each run and uses it in place of its built-in "Who Ofir is" section and Step 3 ratings; it falls back to those when the file is missing.

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -74,6 +75,39 @@ class DeskViewModel(private val app: DigestDeskApp) : ViewModel() {
 
     val topics: StateFlow<Topics> = fromData(Topics(emptyList(), 0, 0, 0)) { d ->
         combine(d.editions.allPapers(), d.editions.count(), d.user.observeSaved()) { papers, n, saved -> TopicMaker.make(papers, n, saved.size) }
+    }
+
+    /** Your profile; null until storage has opened. A profile written in the older "Your data" box is carried over. */
+    val profile: StateFlow<com.ofirpaz.digestdesk.core.data.Profile?> = fromData(null) { d ->
+        d.user.observeProfile().map { p ->
+            p ?: d.preferences.observeString(com.ofirpaz.digestdesk.core.data.personal.PersonalData.PROFILE_KEY).first().orEmpty().let { old ->
+                com.ofirpaz.digestdesk.core.data.parseProfile(old)?.copy(updatedAt = null) ?: com.ofirpaz.digestdesk.core.data.Profile(about = old)
+            }
+        }
+    }
+
+    fun saveProfile(p: com.ofirpaz.digestdesk.core.data.Profile) = viewModelScope.launch {
+        val d = app.data.await()
+        d.user.saveProfile(p)
+        // A copy in the encrypted preferences too, so "Your data" export and import carry it.
+        d.preferences.putString(com.ofirpaz.digestdesk.core.data.personal.PersonalData.PROFILE_KEY, profileJson(p))
+    }
+
+    private fun profileJson(p: com.ofirpaz.digestdesk.core.data.Profile): String = kotlinx.serialization.json.buildJsonObject {
+        put("about", kotlinx.serialization.json.JsonPrimitive(p.about)); put("research", kotlinx.serialization.json.JsonPrimitive(p.research))
+        put("knows", kotlinx.serialization.json.JsonPrimitive(p.knows)); put("wants", kotlinx.serialization.json.JsonPrimitive(p.wants))
+        put("interests", kotlinx.serialization.json.JsonArray(p.interests.map {
+            kotlinx.serialization.json.buildJsonObject {
+                put("topic", kotlinx.serialization.json.JsonPrimitive(it.topic)); put("level", kotlinx.serialization.json.JsonPrimitive(it.level)); put("detail", kotlinx.serialization.json.JsonPrimitive(it.detail))
+            }
+        }))
+    }.toString()
+
+    /** The subjects (paper fields) of each edition, in the order the edition covers them. */
+    val subjects: StateFlow<Map<String, List<String>>> = fromData(emptyMap()) { d ->
+        d.editions.allPapers().map { papers ->
+            papers.groupBy { it.edition.id }.mapValues { (_, ps) -> ps.map { it.paper.paper.field.trim() }.filter { it.isNotEmpty() }.distinct() }
+        }
     }
 
     val quizzes: StateFlow<List<QuizRow>> = fromData(emptyList()) { d ->

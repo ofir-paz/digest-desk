@@ -14,8 +14,8 @@ android {
     defaultConfig {
         applicationId = "com.ofirpaz.digestdesk"
         // The old wrapper app was versionCode 1. Anything 2 or higher installs over it.
-        versionCode = 2
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.9.0"
         manifestPlaceholders["appLabel"] = "Digest Desk"
     }
 

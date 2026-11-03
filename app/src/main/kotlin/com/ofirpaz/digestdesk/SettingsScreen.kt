@@ -29,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,11 @@ fun SettingsScreen(vm: DeskViewModel, app: DigestDeskApp, onConnect: () -> Unit,
     val theme by app.theme.collectAsState()
     var zotero by remember { mutableStateOf(false) }
     var fire by remember { mutableStateOf(false) }
+    var profile by rememberSaveable { mutableStateOf(false) }
+    if (profile) {
+        ProfileScreen(vm, onBack = { profile = false }, modifier = modifier)
+        return
+    }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> vm.setNotifications(granted) }
     val context = LocalContext.current
     SettingsContent(
@@ -55,7 +61,7 @@ fun SettingsScreen(vm: DeskViewModel, app: DigestDeskApp, onConnect: () -> Unit,
         SettingsActions(
             syncNow = vm::syncNow, connect = onConnect, disconnect = { vm.disconnect() },
             notify = { on -> if (on && !Notifications.permitted(context)) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.setNotifications(on) },
-            theme = vm::setTheme, zotero = { zotero = true }, fire = { fire = true }, yourData = onYourData,
+            theme = vm::setTheme, zotero = { zotero = true }, fire = { fire = true }, yourData = onYourData, profile = { profile = true },
         ),
         modifier,
     )
@@ -72,6 +78,7 @@ class SettingsActions(
     val zotero: () -> Unit,
     val fire: () -> Unit,
     val yourData: () -> Unit,
+    val profile: () -> Unit = {},
 )
 
 @Composable
@@ -140,9 +147,12 @@ fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modi
             }
         }
 
-        item(key = "data-label") { SectionLabel("Your data") }
+        item(key = "data-label") { SectionLabel("You") }
+        item(key = "profile") {
+            Row2("Profile & interests", "Who you are, your research, and how much you want of each subject (1 to 5). Your digest reads it.", "Edit", a.profile)
+        }
         item(key = "data") {
-            Row2("Profile, export and import", "Everything personal stays on this phone, encrypted, and in your private repo.", "Open", a.yourData)
+            Row2("Export, import, delete", "A copy of everything personal, or a fresh start.", "Open", a.yourData)
         }
         item(key = "friend") {
             Row2("Set it up for a friend", "Each friend gets their own digest from their own Claude, and their own private data.", "How", ) { friend = true }

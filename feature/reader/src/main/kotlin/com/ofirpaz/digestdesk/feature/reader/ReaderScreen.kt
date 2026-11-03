@@ -87,9 +87,6 @@ import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.runBlocking
 import java.util.Locale
 
-/** The web Desk's address for an edition; what email links point at, and what "Share link" sends. */
-public fun webDeskLink(editionId: String): String = "https://claude.ai/artifact/MDLJ8Dg48Aqg9LGU1E331S#$editionId"
-
 /**
  * Reads one edition. [store] opens the encrypted storage. Switching to an older or newer edition only
  * calls [onOpenEdition]; the same page is reused, so nothing reloads. [jumpToBlock], when set, scrolls to
@@ -309,7 +306,7 @@ public fun ReaderScreen(
             },
             onReadAloud = { readAloud() },
             onToggleRead = { vm.setRead(!state.read) },
-            onShare = { share(context, state.title, editionId) },
+            onShare = { share(context, state.title, state.shareText) },
         ),
         helpersOn = helpers.enabled && helpers.anyOn,
         snackbar = snackbar,
@@ -526,11 +523,12 @@ private fun openWebLink(context: android.content.Context, url: String) {
     }
 }
 
-private fun share(context: android.content.Context, title: String, id: String) {
+private fun share(context: android.content.Context, title: String, text: String) {
+    if (text.isBlank()) return
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, "$title\n${webDeskLink(id)}")
+        putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(send, null))
 }

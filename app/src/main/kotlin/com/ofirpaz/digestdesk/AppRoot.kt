@@ -184,6 +184,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                     onRefresh = if (sync?.connected == true) desk::syncNow else null,
                     quizLabels = quizLabels,
                     onConnect = if (sync?.connected == false) ({ connecting = true }) else null,
+                    subjects = desk.subjects.collectAsStateWithLifecycle().value,
                     topContent = if (fullWidth && !sideTopics && topics.words.isNotEmpty() && !libraryState.searchOpen) ({ TopicCloud(topics, compact = true, onTopic = onTopic) }) else null,
                     extraMenu = { dismiss ->
                         if (BuildConfig.DEBUG) DropdownMenuItem(text = { Text("Security self-test (debug)") }, onClick = { dismiss(); showSelfTest = true })

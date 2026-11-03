@@ -67,7 +67,7 @@ public class PersonalData(private val data: DeskData) {
         /** The preferences that belong to the person, not the device. */
         public val SETTING_KEYS: List<String> = listOf("reader.textSize", "layout.sidebar.portrait", "layout.sidebar.landscape", PROFILE_KEY)
         public const val PROFILE_KEY: String = "profile.text"
-        public const val MAX_PROFILE_CHARS: Int = 4_000
+        public const val MAX_PROFILE_CHARS: Int = 24_000   // the profile is stored as JSON: four texts and the interests
     }
 }
 
