@@ -89,6 +89,8 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
     var showSelfTest by remember { mutableStateOf(false) }
     var showMyData by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
+    var setupOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (needsSetup(app)) setupOpen = true }
     var inspecting by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()   // owned here so the list keeps its place while reading
     val libraryState by library.state.collectAsStateWithLifecycle()
@@ -200,7 +202,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
             Dest.Papers -> PapersScreen(desk, onOpenSection = { id, block -> open(id, block) }, modifier = modifier.statusBarsPadding())
             Dest.Quizzes -> QuizzesScreen(desk, onOpenQuiz = { open(it, JUMP_TO_QUIZ) }, modifier = modifier.statusBarsPadding())
             Dest.Schedule -> ScheduleScreen(desk, onOpenEdition = { open(it) }, modifier = modifier.statusBarsPadding())
-            Dest.Settings -> SettingsScreen(desk, app, onConnect = { connecting = true }, onYourData = { showMyData = true }, modifier = modifier.statusBarsPadding())
+            Dest.Settings -> SettingsScreen(desk, app, onConnect = { connecting = true }, onYourData = { showMyData = true }, onSetup = { setupOpen = true }, modifier = modifier.statusBarsPadding())
         }
     }
 
@@ -268,7 +270,8 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 24.dp else 96.dp))
     }
 
-    if (connecting) ConnectDialog(desk, settings.sync?.repo) { connecting = false }
+    if (setupOpen) SetupFlow(app, desk, onFinish = { setupOpen = false }, onUseToken = { connecting = true })
+    if (connecting) ConnectDialog(desk, settings.sync?.repo, seed = setupOpen) { connecting = false }
     inspecting?.let { InspectDialog(app, it) { inspecting = null } }
     if (showMyData) PersonalDataDialog(app) { showMyData = false }
     if (showSelfTest) {

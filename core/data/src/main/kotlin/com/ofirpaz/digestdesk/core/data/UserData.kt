@@ -71,8 +71,16 @@ public data class Profile(
     val knows: String = "",
     val wants: String = "",
     val interests: List<Interest> = emptyList(),
+    /** When the digest runs. Null means the digest's own default (Spotlight Monday, Issue Thursday, 07:46). */
+    val schedule: DigestSchedule? = null,
     val updatedAt: String? = null,
 )
+
+/** One kind of edition on one weekday (ISO, 1 = Monday) at a local time "HH:MM". */
+public data class EditionSlot(val weekday: Int, val time: String)
+
+/** The reader's chosen schedule: an Issue and a Spotlight slot (either may be off), in a time zone. */
+public data class DigestSchedule(val tz: String, val issue: EditionSlot?, val spotlight: EditionSlot?)
 
 public data class TaskSlot(val weekday: Int, val time: String, val kind: String)
 
@@ -329,6 +337,7 @@ public class UserData internal constructor(
                     "detail" to JsonPrimitive(it.detail.take(300)),
                 ))
             }),
+            "schedule" to p.schedule?.let { scheduleJson(it) },
             "updatedAt" to now(),
         )))
     }
@@ -416,6 +425,26 @@ internal fun profileFrom(o: JsonObject): Profile {
             val level = (io["level"] as? JsonPrimitive)?.doubleOrNull ?: 3.0
             Interest(topic.take(80), (Math.round(level.coerceIn(1.0, 5.0) * 2) / 2.0), (io["detail"] as? JsonPrimitive)?.content.orEmpty().take(300))
         }.orEmpty().distinctBy { it.topic.lowercase() },
+        schedule = profileScheduleFrom(o["schedule"] as? JsonObject),
         updatedAt = (o["updatedAt"] as? JsonPrimitive)?.content,
     )
 }
+
+internal fun scheduleJson(s: DigestSchedule): JsonObject {
+    fun slot(e: EditionSlot?) = e?.let { JsonObject(mapOf("weekday" to JsonPrimitive(it.weekday), "time" to JsonPrimitive(it.time))) } ?: JsonNull
+    return JsonObject(mapOf("tz" to JsonPrimitive(s.tz), "issue" to slot(s.issue), "spotlight" to slot(s.spotlight)))
+}
+
+internal fun profileScheduleFrom(o: JsonObject?): DigestSchedule? {
+    if (o == null) return null
+    fun slot(k: String): EditionSlot? {
+        val so = o[k] as? JsonObject ?: return null
+        val day = (so["weekday"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..7 } ?: return null
+        val time = (so["time"] as? JsonPrimitive)?.content?.takeIf { Regex("\\d{2}:\\d{2}").matches(it) } ?: "07:46"
+        return EditionSlot(day, time)
+    }
+    return DigestSchedule((o["tz"] as? JsonPrimitive)?.content ?: "Asia/Jerusalem", slot("issue"), slot("spotlight"))
+}
+
+/** The schedule as it appears in user/profile.json. */
+public fun profileScheduleJson(s: DigestSchedule): JsonObject = scheduleJson(s)

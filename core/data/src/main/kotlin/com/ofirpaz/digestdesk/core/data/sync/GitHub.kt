@@ -103,6 +103,41 @@ internal class GitHubApi(
         return sha
     }
 
+    internal suspend fun callJson(method: String, url: String, body: JsonElement? = null): JsonObject =
+        json(call(method, url, body = body)).jsonObject
+
+    /** Writes files on top of main in one commit (used when setting up a new repo). */
+    suspend fun writeFiles(files: Map<String, String>, message: String): String {
+        val head = head(null)?.first ?: throw SyncException("The data repo is empty.", SyncException.Kind.NotFound)
+        return commit(head, commitTree(head), files, message)
+    }
+
+    /** Whether the repo has a file at [file] on main. */
+    suspend fun exists(file: String): Boolean = try {
+        call("GET", "$path/contents/" + file.split('/').joinToString("/") { enc(it) })
+        true
+    } catch (e: SyncException) {
+        if (e.kind == SyncException.Kind.NotFound) false else throw e
+    }
+
+    /** Adds a label if it isn't there yet. */
+    suspend fun ensureLabel(name: String, color: String, description: String) {
+        try {
+            call("POST", "$path/labels", body = buildJsonObject { put("name", name); put("color", color); put("description", description) })
+        } catch (e: SyncException) {
+            if (e.kind != SyncException.Kind.Conflict) throw e   // 422: it exists already
+        }
+    }
+
+    /** Opens an issue. Returns its number. */
+    suspend fun openIssue(title: String, body: String, labels: List<String>): Int {
+        val o = json(call("POST", "$path/issues", body = buildJsonObject {
+            put("title", title); put("body", body)
+            put("labels", buildJsonArray { labels.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+        })).jsonObject
+        return o["number"]!!.jsonPrimitive.content.toInt()
+    }
+
     private class Response(val status: Int, val body: String, val etag: String?)
 
     private fun json(r: Response): JsonElement = Json.parseToJsonElement(r.body)

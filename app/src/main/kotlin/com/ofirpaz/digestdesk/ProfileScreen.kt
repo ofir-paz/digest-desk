@@ -155,7 +155,7 @@ fun ProfileContent(p: Profile, onChange: (Profile) -> Unit, onBack: () -> Unit, 
 }
 
 @Composable
-private fun InterestRow(interest: Interest, onLevel: (Double) -> Unit, onRemove: () -> Unit) {
+internal fun InterestRow(interest: Interest, onLevel: (Double) -> Unit, onRemove: () -> Unit) {
     DeskCard {
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

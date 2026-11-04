@@ -94,6 +94,34 @@ public class SyncEngine internal constructor(
         _lastError.value = null
     }
 
+    /**
+     * Prepares a freshly made repo for a digest: writes [files] (for example DIGEST.md and README.md) in one
+     * commit and adds the label that asks the digest for an edition now. Call after [connect].
+     */
+    public suspend fun seed(files: Map<String, String>) {
+        val api = api() ?: throw SyncException("Not connected", SyncException.Kind.Auth)
+        api.ensureLabel(NOW_LABEL, "1e5a96", "Opened by the Digest Desk app: write an edition now")
+        // Never overwrite instructions someone has already adapted.
+        val fresh = files.filterKeys { it != "DIGEST.md" || !api.exists(it) }
+        if (fresh.isNotEmpty()) api.writeFiles(fresh, "app: set up the digest")
+    }
+
+    /**
+     * Asks the digest to run now by opening an issue with the [NOW_LABEL] label; a digest set up from the app
+     * starts on that. Returns false if the issue couldn't be opened (offline, or a token without issue access).
+     */
+    public suspend fun requestRun(requestId: String, summary: String): Boolean = try {
+        api()?.openIssue("Digest request: $summary", "Opened by the Digest Desk app for request `$requestId`. The digest closes it when the edition is out.", listOf(NOW_LABEL)) != null
+    } catch (_: SyncException) {
+        false
+    }
+
+    private suspend fun api(): GitHubApi? {
+        val ref = repoRef() ?: return null
+        val token = secrets.get(TOKEN)?.reveal() ?: return null
+        return apiFactory(ref, token)
+    }
+
     /** Forgets the repo and token. Everything on the phone stays. */
     public suspend fun disconnect() {
         secrets.remove(TOKEN)
@@ -259,6 +287,7 @@ public class SyncEngine internal constructor(
 
     internal companion object {
         const val TOKEN = "github.token"
+        const val NOW_LABEL = "digest-now"
         const val REPO = "sync.repo"
         const val HEAD = "sync.head"
         const val ETAG = "sync.etag"

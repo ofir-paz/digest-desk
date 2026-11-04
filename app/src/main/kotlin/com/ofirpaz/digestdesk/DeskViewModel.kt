@@ -96,6 +96,7 @@ class DeskViewModel(private val app: DigestDeskApp) : ViewModel() {
     private fun profileJson(p: com.ofirpaz.digestdesk.core.data.Profile): String = kotlinx.serialization.json.buildJsonObject {
         put("about", kotlinx.serialization.json.JsonPrimitive(p.about)); put("research", kotlinx.serialization.json.JsonPrimitive(p.research))
         put("knows", kotlinx.serialization.json.JsonPrimitive(p.knows)); put("wants", kotlinx.serialization.json.JsonPrimitive(p.wants))
+        p.schedule?.let { put("schedule", com.ofirpaz.digestdesk.core.data.profileScheduleJson(it)) }
         put("interests", kotlinx.serialization.json.JsonArray(p.interests.map {
             kotlinx.serialization.json.buildJsonObject {
                 put("topic", kotlinx.serialization.json.JsonPrimitive(it.topic)); put("level", kotlinx.serialization.json.JsonPrimitive(it.level)); put("detail", kotlinx.serialization.json.JsonPrimitive(it.detail))
@@ -162,8 +163,15 @@ class DeskViewModel(private val app: DigestDeskApp) : ViewModel() {
     }
 
     /** Validates live and saves. Returns an error message, or null on success. */
-    suspend fun connect(repo: String, token: String): String? = try {
-        app.data.await().sync.connect(repo, token)
+    suspend fun connect(repo: String, token: String, seed: Boolean = false): String? = try {
+        val sync = app.data.await().sync
+        sync.connect(repo, token)
+        // From the guided setup: put the digest's instructions in the repo (an existing DIGEST.md is kept).
+        if (seed) try {
+            sync.seed(mapOf("DIGEST.md" to app.assets.open("setup/DIGEST.md").use { it.readBytes().toString(Charsets.UTF_8) }))
+        } catch (_: Exception) {
+            // A token without issue access can't add the label; the rest still works.
+        }
         syncNow()
         null
     } catch (e: SyncException) {
@@ -241,22 +249,25 @@ class DeskViewModel(private val app: DigestDeskApp) : ViewModel() {
 
     fun requestNow(format: String, audience: String, text: String) = viewModelScope.launch {
         val data = app.data.await()
-        data.user.createRequest("now", text, format, audience)
-        syncNow()
+        val id = data.user.createRequest("now", text, format, audience)
+        // Push the request first so the run finds it, then start the run.
+        val pushed = try { data.sync.sync(); true } catch (_: Exception) { false }
         val url = data.secrets.get(Fire.URL)?.reveal()
         val token = data.secrets.get(Fire.TOKEN)?.reveal()
-        if (url != null && token != null) {
-            // Push first so the run finds the request, then start it.
-            try {
-                data.sync.sync()
-                Fire(url, token).fire()
-                say("Started. The new edition usually lands in 15 to 25 minutes.")
-            } catch (e: Exception) {
-                say("Request saved, but the run couldn't be started: ${(e as? Fire.Failure)?.message ?: "offline"}. It waits for the next run.")
-            }
-        } else {
-            say("Request saved. It goes out with the next digest run.")
+        val started = when {
+            !pushed -> false
+            // A digest set up from the app starts when this issue opens. No extra token needed.
+            data.sync.requestRun(id, if (format == "issue") "an Issue" else "a Spotlight") -> true
+            url != null && token != null -> try { Fire(url, token).fire(); true } catch (_: Exception) { false }
+            else -> false
         }
+        say(
+            when {
+                started -> "Asked for. The new edition usually lands in 15 to 25 minutes."
+                !pushed -> "Request saved. It goes out when you're back online."
+                else -> "Request saved. It goes out with the next digest run."
+            },
+        )
         SyncScheduler.afterRequest(app)
     }
 

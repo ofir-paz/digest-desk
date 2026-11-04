@@ -44,7 +44,7 @@ import com.ofirpaz.digestdesk.core.designsystem.ThemeMode
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(vm: DeskViewModel, app: DigestDeskApp, onConnect: () -> Unit, onYourData: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(vm: DeskViewModel, app: DigestDeskApp, onConnect: () -> Unit, onYourData: () -> Unit, onSetup: () -> Unit = {}, modifier: Modifier = Modifier) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val theme by app.theme.collectAsState()
     var zotero by remember { mutableStateOf(false) }
@@ -61,7 +61,7 @@ fun SettingsScreen(vm: DeskViewModel, app: DigestDeskApp, onConnect: () -> Unit,
         SettingsActions(
             syncNow = vm::syncNow, connect = onConnect, disconnect = { vm.disconnect() },
             notify = { on -> if (on && !Notifications.permitted(context)) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.setNotifications(on) },
-            theme = vm::setTheme, zotero = { zotero = true }, fire = { fire = true }, yourData = onYourData, profile = { profile = true },
+            theme = vm::setTheme, zotero = { zotero = true }, fire = { fire = true }, yourData = onYourData, profile = { profile = true }, setup = onSetup,
         ),
         modifier,
     )
@@ -79,12 +79,12 @@ class SettingsActions(
     val fire: () -> Unit,
     val yourData: () -> Unit,
     val profile: () -> Unit = {},
+    val setup: () -> Unit = {},
 )
 
 @Composable
 fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var friend by remember { mutableStateOf(false) }
     val sync = s.sync
 
     DeskList(title = "Settings", modifier = modifier) {
@@ -155,7 +155,7 @@ fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modi
             Row2("Export, import, delete", "A copy of everything personal, or a fresh start.", "Open", a.yourData)
         }
         item(key = "friend") {
-            Row2("Set it up for a friend", "Each friend gets their own digest from their own Claude, and their own private data.", "How", ) { friend = true }
+            Row2("Set up a digest", "The guided setup: your private repository, a few questions about you, and your digest in Claude. Also for setting it up on a friend's phone.", "Start", a.setup)
         }
 
         item(key = "about-label") { SectionLabel("About") }
@@ -164,7 +164,6 @@ fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modi
         }
     }
 
-    if (friend) FriendDialog { friend = false }
 }
 
 @Composable
@@ -191,7 +190,7 @@ private fun Row2(title: String, detail: String, action: String, onClick: () -> U
 
 /** Connect (or reconnect) the data repo: three short steps, each with a button that does the work. */
 @Composable
-fun ConnectDialog(vm: DeskViewModel, current: String?, onDone: () -> Unit) {
+fun ConnectDialog(vm: DeskViewModel, current: String?, seed: Boolean = false, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var repo by remember { mutableStateOf(current ?: "") }
@@ -210,12 +209,12 @@ fun ConnectDialog(vm: DeskViewModel, current: String?, onDone: () -> Unit) {
                     OutlinedTextField(repo, { repo = it; error = null }, label = { Text("owner/name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("2. A key for this phone", style = MaterialTheme.typography.titleSmall)
                 }
-                Muted("GitHub opens with everything filled in. Under Repository access pick \"Only select repositories\" and your repo, then Generate and copy the token.")
+                Muted("GitHub opens with everything filled in (read and write files, and open issues so Get it now can start your digest). Under Repository access pick \"Only select repositories\" and your repo, then Generate and copy the token.")
                 OutlinedButton(onClick = {
                     openWeb(
                         context,
                         "https://github.com/settings/personal-access-tokens/new?name=Digest+Desk+phone" +
-                            "&description=Lets+the+Digest+Desk+app+read+and+write+your+digest+repo&contents=write&expires_in=366",
+                            "&description=Lets+the+Digest+Desk+app+read+and+write+your+digest+repo&contents=write&issues=write&expires_in=366",
                     )
                 }) { Text("Create the token") }
                 OutlinedTextField(
@@ -232,7 +231,7 @@ fun ConnectDialog(vm: DeskViewModel, current: String?, onDone: () -> Unit) {
             Button(enabled = !busy && repo.isNotBlank() && token.isNotBlank(), onClick = {
                 busy = true
                 scope.launch {
-                    error = vm.connect(repo, token)
+                    error = vm.connect(repo, token, seed)
                     busy = false
                     if (error == null) onDone()
                 }
@@ -299,31 +298,3 @@ private fun FireDialog(vm: DeskViewModel, configured: Boolean, onDone: () -> Uni
         dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
     )
 }
-
-@Composable
-private fun FriendDialog(onDone: () -> Unit) {
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text("Set it up for a friend") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Muted("Nothing of yours is shared. Your friend:")
-                Text("1. Installs this app and taps Connect. The app walks them through creating a private repo and a token.")
-                Text("2. Pastes the setup message below into their own Claude. Claude creates their scheduled digest task, writing to their repo.")
-                Text("3. Opens the app on Monday or Thursday morning.")
-                OutlinedButton(onClick = { copyText(context, "Digest setup", FRIEND_PROMPT) }) { Text("Copy the setup message") }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
-    )
-}
-
-private const val FRIEND_PROMPT = """Please set up a scheduled task for me that writes an "ML Paper Digest".
-
-- Schedule: a Spotlight (one paper in depth plus a short multiple-choice quiz) every Monday and an Issue (two deep dives, quick takes and a quiz) every Thursday, both at 07:46 in my time zone.
-- Output: commit each edition to my private GitHub repo OWNER/NAME (branch main), exactly as described in the Digest Desk data contract: https://github.com/ofir-paz/digest-desk/blob/main/docs/04-data-contract.md
-- Before each run, read user/ in that repo: my saved papers, quiz answers, schedule changes (skips, delays, pause) and requests, and follow them as the contract says.
-- Ask me what I research and what I already know, so the digest fits me.
-
-Replace OWNER/NAME with my repo before starting."""

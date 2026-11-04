@@ -22,6 +22,8 @@ The **data repo** is the sync hub between the phone app and the cloud digest tas
 | `user/control/schedule.json` | **app** | task |
 | `user/requests/<request-id>.json` | **app** | task |
 | `user/profile.json` (added in v1.1) | **app** | task |
+| `DIGEST.md`, `README.md` (added in v1.2) | **app**, once at setup; the person may edit them | task |
+| `status/log.md` (added in v1.2) | task | task |
 | `schema/*`, `README.md` | humans, with coordination | both |
 
 Because every file has exactly one writer, a push only ever needs a rebase onto the new head, never a content merge (02 → Push).
@@ -394,7 +396,20 @@ The reader's profile and topic weights, edited in the app under Settings → Pro
 - `level` is 1–5 in steps of 0.5. It replaces the hard-coded weights in the task's topic selection: treat it as sampling frequency across editions, exactly as the task's ratings work today. Landmarks are covered whatever the level.
 - `about`, `research`, `knows` and `wants` replace the task's "Who Ofir is" section. They are personal: never put them in the friends' copy.
 - If the file is missing, the task keeps using its built-in profile and weights.
+- `schedule` (added in v1.2, optional): `{"tz": "Asia/Jerusalem", "issue": {"weekday": 4, "time": "07:46"}, "spotlight": {"weekday": 1, "time": "07:46"}}`. ISO weekdays; either slot may be `null` (off). It is what the person chose at setup; the scheduled task's own schedule is set from it.
 - Read it at the start of every run (with the schedule and requests).
+
+### Digests set up from the app (added in v1.2)
+
+The app's guided setup makes a new private repo and writes `DIGEST.md` (the scheduled task's full instructions,
+from `app/src/main/assets/setup/DIGEST.md`) and `README.md` into it. The person's scheduled task is created with the
+prompt "Read DIGEST.md in the repository and follow it exactly. Push to the main branch." It keeps its log in
+`status/log.md` and never sends email.
+
+**Starting a run now.** After writing `user/requests/<id>.json` with `type: "now"`, the app opens a GitHub issue
+labeled `digest-now` (title "Digest request: …", body naming the request id). The scheduled task has a GitHub
+trigger on "issue opened" with that label, takes the request as usual, and closes the issue when done. The API
+trigger (05) still works for digests that have one.
 
 ---
 
@@ -422,4 +437,5 @@ The reader's profile and topic weights, edited in the app under Settings → Pro
 ## Changelog
 
 - **v1** (2026-11-01): initial contract.
+- **v1.2** (2026-11-04): digests set up from the app: `DIGEST.md` and `README.md` written by the app at setup, `status/log.md` kept by the task, `schedule` in `user/profile.json`, and `digest-now` issues to start a run. Nothing changes for a task that doesn't use them.
 - **v1.1** (2026-11-03): add `user/profile.json` (app-owned): the reader's profile and 1–5 topic weights. The task reads it each run and uses it in place of its built-in "Who Ofir is" section and Step 3 ratings; it falls back to those when the file is missing.

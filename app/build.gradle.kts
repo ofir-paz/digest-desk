@@ -17,6 +17,8 @@ android {
         versionCode = 3
         versionName = "0.9.0"
         manifestPlaceholders["appLabel"] = "Digest Desk"
+        // The public client ID of the app's GitHub OAuth app (device flow). Not a secret. Empty: sign-in by token instead.
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"${providers.gradleProperty("DESK_GITHUB_CLIENT_ID").orElse("").get()}\"")
     }
 
     signingConfigs {

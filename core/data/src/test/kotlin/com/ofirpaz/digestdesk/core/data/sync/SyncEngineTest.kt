@@ -117,6 +117,23 @@ class SyncEngineTest {
     }
 
     @Test
+    fun setsUpANewRepoAndStartsARunWithAnIssue() = runBlocking {
+        sync.connect("someone/digest-data", "github_pat_" + "x".repeat(40))
+        gh.files["DIGEST.md"] = "adapted by hand"
+        gh.commit()
+        sync.seed(mapOf("DIGEST.md" to "fresh instructions", "README.md" to "hello"))
+        assertEquals("an existing DIGEST.md is kept", "adapted by hand", gh.files["DIGEST.md"])
+        assertEquals("hello", gh.files["README.md"])
+        assertTrue(SyncEngine.NOW_LABEL in gh.labels)
+        sync.seed(emptyMap())   // the label already exists: no error
+
+        assertTrue(sync.requestRun("r123", "a Spotlight"))
+        val issue = gh.issues.single()
+        assertEquals(SyncEngine.NOW_LABEL, issue["labels"]!!.jsonArray[0].jsonPrimitive.content)
+        assertTrue(issue["body"]!!.jsonPrimitive.content.contains("r123"))
+    }
+
+    @Test
     fun badTokenGivesAClearMessage() = runBlocking {
         gh.acceptToken = false
         val e = runCatching { sync.connect("someone/digest-data", "github_pat_" + "y".repeat(40)) }.exceptionOrNull()
@@ -168,6 +185,9 @@ class SyncEngineTest {
 
         private fun handle(method: String, path: String, body: String): Pair<Int, String> = when {
             method == "GET" && path == "" -> 200 to """{"permissions":{"push":true}}"""
+            method == "POST" && path == "/labels" -> if (labels.add(Json.parseToJsonElement(body).jsonObject["name"]!!.jsonPrimitive.content)) 201 to "{}" else 422 to "{}"
+            method == "POST" && path == "/issues" -> { issues += Json.parseToJsonElement(body).jsonObject; 201 to """{"number":${issues.size}}""" }
+            method == "GET" && path.startsWith("/contents/") -> if (files.containsKey(path.removePrefix("/contents/"))) 200 to "{}" else 404 to "{}"
             method == "GET" && path == "/commits/main" -> 200 to head
             method == "GET" && path.startsWith("/git/commits/") -> 200 to """{"tree":{"sha":"${commits[path.substringAfterLast('/')]}"}}"""
             method == "GET" && path.startsWith("/git/trees/") -> {
@@ -216,5 +236,7 @@ class SyncEngineTest {
         }
 
         private val pendingParent = mutableMapOf<String, String>()
+        val labels = mutableSetOf<String>()
+        val issues = mutableListOf<kotlinx.serialization.json.JsonObject>()
     }
 }
