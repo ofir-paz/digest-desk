@@ -300,8 +300,6 @@ mjx-container[jax="SVG"] path[data-c], mjx-container[jax="SVG"] use[data-c] {
 .ed .bm[aria-pressed="true"] svg{fill:currentColor}
 .ed .bm:active{background:var(--accent-soft)}
 .ed .mcq-opt.is-picked .k::after{content:" \2022"}
-.ed .mcq-opt.is-right>span:last-child::after{content:" \2713";color:var(--ok);font-weight:700}
-.ed .mcq-opt.is-wrong>span:last-child::after{content:" \2717";color:var(--bad);font-weight:700}
 .ed textarea.qa{display:block;width:100%;box-sizing:border-box;margin:8px 0 4px;padding:10px 12px;font:inherit;font-size:.95em;line-height:1.5;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;resize:none;overflow:hidden}
 .ed textarea.qa:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
 .ed textarea.qa[readonly]{background:transparent;border-style:dashed}
@@ -354,3 +352,29 @@ mjx-container[jax="SVG"] path[data-c], mjx-container[jax="SVG"] use[data-c] {
 @media (prefers-reduced-motion:reduce){.ed button:active,.foot button:active{transform:none}}
 .foot .sn-next span{-webkit-line-clamp:1}
 .foot .sn-prev{align-items:center}
+
+/* Multiple choice, one question at a time */
+.ed .mcq-q.step-hidden{display:none}
+.ed .mcq-prog{display:flex;justify-content:space-between;align-items:center;gap:12px;font-family:var(--label);font-size:.85rem;color:var(--muted);padding:6px 0 2px}
+.ed .mcq-dots{display:flex;gap:5px}
+.ed .mcq-dots span{width:8px;height:8px;border-radius:50%;background:var(--rule)}
+.ed .mcq-dots span.on{background:var(--accent);width:18px;border-radius:4px}
+.ed .mcq-dots span.ok{background:var(--ok)}.ed .mcq-dots span.bad{background:var(--bad)}
+.ed .mcq-next,.ed .mcq-review{display:block;margin:14px 0 4px auto;font-family:var(--label);font-weight:600;font-size:.95rem;color:var(--accent-ink);background:var(--accent);border:0;border-radius:20px;padding:10px 20px;min-height:44px}
+.ed .mcq-review{margin:12px auto 4px;background:transparent;color:var(--accent);border:1px solid var(--rule)}
+.ed .mcq-next[hidden]{display:none}
+.ed .mcq-sum{text-align:center;padding:18px 0 8px;border-top:1px solid var(--rule)}
+.ed .mcq-big{font-family:var(--serif);font-size:2.4rem;font-weight:600;line-height:1.1}
+.ed .mcq-line{color:var(--muted);margin:6px 0 12px}
+.ed .mcq-list{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.ed .mcq-jump{font-family:var(--label);font-weight:600;border-radius:16px;padding:6px 12px;min-height:36px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
+.ed .mcq-jump.ok{border-color:var(--ok);color:var(--ok)}.ed .mcq-jump.bad{border-color:var(--bad);color:var(--bad)}
+.ed .mcq-sum[hidden]{display:none}
+
+/* Tick and cross drawn as shapes: the label fonts have no check-mark glyph. */
+.ed .ic-ok::before,.ed .ic-bad::before,.ed .mcq-opt.is-right>span:last-child::after,.ed .mcq-opt.is-wrong>span:last-child::after{content:"";display:inline-block;width:1.05em;height:1.05em;vertical-align:-.17em;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.ed .ic-ok::before,.ed .ic-bad::before{margin-right:.3em}
+.ed .mcq-opt.is-right>span:last-child::after,.ed .mcq-opt.is-wrong>span:last-child::after{margin-left:.35em}
+.ed .ic-ok::before,.ed .mcq-opt.is-right>span:last-child::after{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/></svg>")}
+.ed .ic-bad::before,.ed .mcq-opt.is-wrong>span:last-child::after{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z'/></svg>")}
+.ed .mcq-opt.is-right>span:last-child::after{background:var(--ok)}.ed .mcq-opt.is-wrong>span:last-child::after{background:var(--bad)}

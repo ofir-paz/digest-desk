@@ -206,6 +206,9 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
 
     // On the cover screen, back from another tab goes to the library first.
     BackHandler(enabled = !wide && openId == null && dest != Dest.Library) { dest = Dest.Library }
+    // Inner screen: back closes the open edition first, then returns to the library, and only then leaves the app.
+    BackHandler(enabled = wide && openId != null) { openId = null }
+    BackHandler(enabled = wide && openId == null && dest != Dest.Library) { dest = Dest.Library }
 
     Box(Modifier.fillMaxSize()) {
         if (wide && openId == null) {

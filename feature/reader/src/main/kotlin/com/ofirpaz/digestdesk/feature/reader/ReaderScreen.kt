@@ -185,13 +185,14 @@ public fun ReaderScreen(
     val right = with(density) { insets.getRight(this, direction).toDp() } + if (wide && !distractionFree) ReaderActionRailWidth else 0.dp
     LaunchedEffect(top, bottom, left, right) { controller.setInsets(top.value, bottom.value, left.value, right.value) }
 
-    // Distraction-free: system bars away too; a swipe from the edge shows them for a moment.
+    // Reading is full screen: the navigation bar (and on the inner screen, the app taskbar) goes away; a swipe
+    // up from the edge shows it for a moment. Distraction-free hides the status bar too.
     DisposableEffect(distractionFree) {
         val window = (context as? Activity)?.window
         val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        if (distractionFree && bars != null) {
+        if (bars != null) {
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            bars.hide(WindowInsetsCompat.Type.systemBars())
+            bars.hide(if (distractionFree) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.navigationBars())
         }
         onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
     }

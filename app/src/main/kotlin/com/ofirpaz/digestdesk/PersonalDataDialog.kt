@@ -107,7 +107,18 @@ fun PersonalDataDialog(app: DigestDeskApp, onDismiss: () -> Unit) {
                 val bytes = withContext(Dispatchers.IO) {
                     app.contentResolver.openInputStream(uri)?.use { readAtMost(it, MAX_IMPORT_BYTES + 1) } ?: error("no stream")
                 }
-                if (bytes.size > MAX_IMPORT_BYTES) "That file is too large to be an export" else { open(bytes, null); null }
+                // A profile file (JSON) is welcome here too: it goes to Profile & interests.
+                val profile = if (bytes.size < 200_000 && bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }?.let { it == '{'.code.toByte() || it == 0xEF.toByte() } == true) {
+                    com.ofirpaz.digestdesk.core.data.parseProfile(bytes.toString(Charsets.UTF_8))
+                } else null
+                when {
+                    profile != null -> {
+                        app.data.await().user.saveProfile(profile)
+                        "Profile imported: ${profile.interests.size} subjects. See Settings, Profile & interests."
+                    }
+                    bytes.size > MAX_IMPORT_BYTES -> "That file is too large to be an export"
+                    else -> { open(bytes, null); null }
+                }
             } catch (e: Exception) {
                 failure(e)
             }
@@ -139,7 +150,7 @@ fun PersonalDataDialog(app: DigestDeskApp, onDismiss: () -> Unit) {
 
                 Section("Import")
                 Text("Bring back a copy you exported. You'll see what would change before anything does. Where both have a record, the newer one wins.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = { importer.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) { Text("Choose a file…") }
+                OutlinedButton(onClick = { importer.launch(arrayOf("*/*")) }) { Text("Choose a file…") }
 
                 message?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
 

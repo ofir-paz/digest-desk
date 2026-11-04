@@ -462,6 +462,33 @@ const blockTop = (page, b) => page.evaluate((b) => document.querySelector(`[data
     await page.context().close();
   });
 
+  await test('multiple choice runs one question at a time: answer, read why, Next, then the score', async () => {
+    const page = await openReader(browser);
+    await loadEdition(page, 'spotlight-9');
+    await page.evaluate(() => window.DeskReader.setExtras({ id: 'spotlight-9', papers: [], quiz: { id: 's9', type: 'mcq', answers: {} } }));
+    await sleep(100);
+    const visible = () => page.evaluate(() => [...document.querySelectorAll('.mcq-q')].map((q) => !q.classList.contains('step-hidden')));
+    eq(JSON.stringify(await visible()), JSON.stringify([true, false]), 'only the first question shows');
+    truthy((await page.$eval('.mcq-prog', (e) => e.textContent)).includes('Question 1 of 2'), 'progress line');
+    eq(await page.$eval('.mcq-q .mcq-next', (b) => b.hidden), true, 'no Next before answering');
+    // A wrong answer still shows the explanation.
+    const wrong = await page.$eval('.mcq-q', (q) => ['A', 'B', 'C', 'D'].find((k) => k !== q.dataset.answer));
+    await page.click(`.mcq-q .mcq-opt[data-k="${wrong}"]`);
+    truthy(await page.$eval('.mcq-q .mcq-why', (w) => !w.hidden), 'explanation shown after a wrong answer');
+    await page.click('.mcq-q .mcq-next');
+    eq(JSON.stringify(await visible()), JSON.stringify([false, true]), 'second question shows');
+    const right = await page.$eval('.mcq-q ~ .mcq-q', (q) => q.dataset.answer);
+    await page.click(`.mcq-q ~ .mcq-q .mcq-opt[data-k="${right}"]`);
+    await page.click('.mcq-q ~ .mcq-q .mcq-next');
+    eq(await page.$eval('.mcq-big', (e) => e.textContent), '1 of 2', 'score at the end');
+    if (shotsDir) await page.screenshot({ path: path.join(shotsDir, 'reader-quiz-score.png') });
+    await page.click('.mcq-review');
+    eq(JSON.stringify(await visible()), JSON.stringify([true, true]), 'review shows every question');
+    eq((await msgs(page, 'mcq')).length, 2, 'both answers posted');
+    eq(page.errors.length, 0, 'page errors: ' + page.errors.join('; '));
+    await page.context().close();
+  });
+
   await test('written answers: fields appear, drafts post as you type, submit posts, and feedback with maths renders', async () => {
     const page = await openReader(browser);
     await loadEdition(page, 'issue-9');

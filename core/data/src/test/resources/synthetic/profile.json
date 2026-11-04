@@ -1,0 +1,58 @@
+{
+ "about": "A made-up reader. Likes \"quoted titles\" — and dashes / slashes.",
+ "research": "Made-up research on \"something\" (pCN-style).",
+ "knows": "Things.",
+ "wants": "More things.",
+ "interests": [
+  {
+   "topic": "Learning theory & generalization",
+   "level": 5,
+   "detail": "PAC-Bayes, NTK, double descent, benign overfitting, why overparameterized nets generalize"
+  },
+  {
+   "topic": "Mechanistic interpretability",
+   "level": 5,
+   "detail": "circuits, superposition, sparse autoencoders/dictionary learning, probing, causal interventions"
+  },
+  {
+   "topic": "Training dynamics & optimization",
+   "level": 4,
+   "detail": "grokking, edge of stability, simplicity bias, loss landscapes, optimizers like Muon vs Adam"
+  },
+  {
+   "topic": "Core reinforcement learning",
+   "level": 4,
+   "detail": "world models, exploration, offline RL, planning, RL theory; RL beyond LLM fine-tuning"
+  },
+  {
+   "topic": "LLM architectures & efficiency",
+   "level": 3,
+   "detail": "attention variants, SSMs/Mamba, MoE, long context, quantization, distillation"
+  },
+  {
+   "topic": "Generative modeling theory",
+   "level": 3,
+   "detail": "the math of diffusion, flow matching, score matching, optimal transport"
+  },
+  {
+   "topic": "Vision & multimodal",
+   "level": 3,
+   "detail": "VLMs, video generation, 3D, robotics perception"
+  },
+  {
+   "topic": "Representation learning & geometry",
+   "level": 2.5,
+   "detail": "self-supervised/contrastive, representational convergence across models"
+  },
+  {
+   "topic": "LLM reasoning & post-training",
+   "level": 2,
+   "detail": "RLHF/DPO, RL with verifiable rewards, test-time compute, CoT. Never skip big advances; skip incremental work"
+  },
+  {
+   "topic": "Multilingual / cross-lingual NLP",
+   "level": 1,
+   "detail": "landmarks only"
+  }
+ ]
+}

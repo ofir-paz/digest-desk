@@ -88,7 +88,7 @@ fun ProfileScreen(vm: DeskViewModel, onBack: () -> Unit, modifier: Modifier = Mo
     ProfileContent(
         draft, { draft = it }, onBack = { vm.saveProfile(draft); onBack() },
         saved = draft.sameAs(current.withDefaults()) && current.updatedAt != null,
-        onOpenFile = { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        onOpenFile = { pick.launch(arrayOf("*/*")) },
         modifier = modifier,
     )
 }

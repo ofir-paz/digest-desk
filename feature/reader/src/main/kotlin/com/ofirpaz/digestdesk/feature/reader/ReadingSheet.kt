@@ -109,34 +109,34 @@ internal fun FocusSheet(prefs: ReadingPrefs, onChange: (ReadingPrefs) -> Unit, o
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            Helper("Focus ruler", "A clear band over the lines you're reading", prefs.ruler, { edit(prefs.copy(ruler = it)) }) {
+            Helper("Focus ruler", "A clear band over the lines you're reading", prefs.ruler, { edit(prefs.copy(ruler = it)) }, { RulerPreview(prefs.rulerLines, prefs.rulerDim) }) {
                 Slide("Band height", prefs.rulerLines.toFloat(), 1f..5f, "${prefs.rulerLines} lines", steps = 3) { edit(prefs.copy(rulerLines = it.roundToInt())) }
                 Slide("Dim around it", prefs.rulerDim.toFloat(), 0f..80f, "${prefs.rulerDim}%") { edit(prefs.copy(rulerDim = it.roundToInt())) }
                 Slide("Position", prefs.rulerPos.toFloat(), 25f..60f, "${prefs.rulerPos}% down") { edit(prefs.copy(rulerPos = it.roundToInt())) }
             }
-            Helper("Paragraph spotlight", "Fades everything but the paragraph you're on", prefs.spotlight, { edit(prefs.copy(spotlight = it)) }) {
+            Helper("Paragraph spotlight", "Fades everything but the paragraph you're on", prefs.spotlight, { edit(prefs.copy(spotlight = it)) }, { SpotlightPreview(prefs.spotDim) }) {
                 Slide("Fade others", prefs.spotDim.toFloat(), 0f..80f, "${prefs.spotDim}%") { edit(prefs.copy(spotDim = it.roundToInt())) }
             }
             val spaced = prefs.letter > 0.005f || prefs.word > 0.01f || prefs.para > 0.55f
             Helper("Extra spacing", "More room between letters, words and paragraphs", spaced, { on ->
                 edit(if (on) prefs.copy(letter = 0.04f, word = 0.1f, para = 1.2f) else prefs.copy(letter = 0f, word = 0f, para = 0.5f))
-            }) {
+            }, { if (spaced) SpacingPreview(prefs.letter, prefs.word, prefs.para) else SpacingPreview(0.04f, 0.1f, 1.2f) }) {
                 Slide("Letters", prefs.letter, 0f..0.12f, "+%.2f em".format(prefs.letter)) { edit(prefs.copy(letter = it)) }
                 Slide("Words", prefs.word, 0f..0.32f, "+%.2f em".format(prefs.word)) { edit(prefs.copy(word = it)) }
                 Slide("Paragraphs", prefs.para, 0.5f..2f, "%.1f em".format(prefs.para)) { edit(prefs.copy(para = it)) }
             }
-            Helper("Tint", "A soft colour behind the text", prefs.tint != "none", { edit(prefs.copy(tint = if (it) "cream" else "none")) }) {
+            Helper("Tint", "A soft colour behind the text", prefs.tint != "none", { edit(prefs.copy(tint = if (it) "cream" else "none")) }, { TintPreview(if (prefs.tint == "none") "cream" else prefs.tint, prefs.tintStrength) }) {
                 Chips(ReadingPrefs.TINTS.drop(1), prefs.tint) { edit(prefs.copy(tint = it)) }
                 Slide("Strength", prefs.tintStrength.toFloat(), 10f..100f, "${prefs.tintStrength}%") { edit(prefs.copy(tintStrength = it.roundToInt())) }
             }
-            Helper("Bold word starts", "Some readers like it; studies show no clear gain", prefs.bold, { edit(prefs.copy(bold = it)) }) {
+            Helper("Bold word starts", "Some readers like it; studies show no clear gain", prefs.bold, { edit(prefs.copy(bold = it)) }, { BoldPreview(prefs.boldStrength) }) {
                 Slide("Bold part", prefs.boldStrength.toFloat(), 20f..60f, "${prefs.boldStrength}%") { edit(prefs.copy(boldStrength = it.roundToInt())) }
             }
-            Helper("One section at a time", "Previous and Next at the bottom", prefs.sections, { edit(prefs.copy(sections = it)) })
-            Helper("Focus timer", "A gentle nudge after ${prefs.timerMinutes} minutes", prefs.timer, { edit(prefs.copy(timer = it)) }) {
+            Helper("One section at a time", "Previous and Next at the bottom", prefs.sections, { edit(prefs.copy(sections = it)) }, { SectionsPreview() })
+            Helper("Focus timer", "A gentle nudge after ${prefs.timerMinutes} minutes", prefs.timer, { edit(prefs.copy(timer = it)) }, { TimerPreview(prefs.timerMinutes) }) {
                 Chips(listOf("10", "15", "25", "45").map { it to "$it min" }, prefs.timerMinutes.toString()) { edit(prefs.copy(timerMinutes = it.toInt())) }
             }
-            Helper("Distraction-free", "Hides the bars. Tap the top edge to bring them back.", prefs.distractionFree, { edit(prefs.copy(distractionFree = it)) })
+            Helper("Distraction-free", "Hides the bars. Tap the top edge to bring them back.", prefs.distractionFree, { edit(prefs.copy(distractionFree = it)) }, { DistractionFreePreview() })
         }
     }
 }
@@ -168,7 +168,14 @@ private fun PresetCard(title: String, detail: String, selected: Boolean, onClick
 
 /** One helper: a switch, and when it has settings, an "Adjust" fold that is closed until asked. */
 @Composable
-private fun Helper(title: String, detail: String, on: Boolean, onToggle: (Boolean) -> Unit, adjust: (@Composable () -> Unit)? = null) {
+private fun Helper(
+    title: String,
+    detail: String,
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
+    preview: @Composable () -> Unit = {},
+    adjust: (@Composable () -> Unit)? = null,
+) {
     var open by rememberSaveable(title) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,6 +185,7 @@ private fun Helper(title: String, detail: String, on: Boolean, onToggle: (Boolea
             }
             Switch(checked = on, onCheckedChange = onToggle)
         }
+        preview()
         if (adjust != null && on) {
             val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
             Row(

@@ -88,4 +88,12 @@ class ReaderChromeScreenshotTest {
 
     @Test @Config(qualifiers = "w704dp-h780dp-night-xxhdpi")
     fun innerRail() = shot("inner-rail", ThemeMode.Dark) { Chrome(barVisible = true, navigation = ReaderNavigation.Sidebar(false, {}, {})) }
+
+    @Test @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
+    fun helperPreviews() = shot("helper-previews") {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
+            RulerPreview(2, 45); SpotlightPreview(60); SpacingPreview(0.04f, 0.1f, 1.2f); TintPreview("cream", 70)
+            BoldPreview(40); SectionsPreview(); TimerPreview(15); DistractionFreePreview()
+        }
+    }
 }

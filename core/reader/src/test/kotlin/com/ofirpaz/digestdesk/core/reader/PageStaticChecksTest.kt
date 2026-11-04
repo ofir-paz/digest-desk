@@ -35,7 +35,7 @@ class PageStaticChecksTest {
     fun `the stylesheet never loads anything from elsewhere`() {
         val urls = Regex("""url\(([^)]*)\)""").findAll(css).map { it.groupValues[1].trim('"', '\'') }.toList()
         assertTrue(urls.isNotEmpty())
-        assertTrue("only app fonts: $urls", urls.all { it.startsWith("/fonts/") || it.matches(Regex("fonts/[a-z0-9-]+\\.woff2")) })
+        assertTrue("only app fonts: $urls", urls.all { it.startsWith("/fonts/") || it.matches(Regex("fonts/[a-z0-9-]+\\.woff2")) || it.startsWith("data:image/svg+xml;utf8,<svg") })
         assertFalse("no @import", css.contains("@import"))
     }
 

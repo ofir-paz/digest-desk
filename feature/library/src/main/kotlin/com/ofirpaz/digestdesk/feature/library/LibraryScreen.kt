@@ -28,6 +28,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -102,6 +104,7 @@ public fun LibraryScreen(
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
+    var toggled by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(setOf<String>()) }
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbar.showSnackbar(it)
@@ -141,12 +144,20 @@ public fun LibraryScreen(
                     state.loading -> items(3, key = { "skeleton-$it" }) { SkeletonCard() }
                     state.totalEditions == 0 -> item(key = "empty") { EmptyLibrary(onImport, state.importing, onConnect, status?.syncing == true) }
                     state.shownEditions == 0 -> item(key = "none") { NoMatches(state) }
-                    else -> state.months.forEach { month ->
+                    else -> state.months.forEachIndexed { index, month ->
                         // "Quiz to do" leaves out quizzes already answered or sent.
                         val shown = if (state.filter == LibraryFilter.QuizToDo) month.editions.filter { quizLabels[it.id]?.done != true } else month.editions
-                        if (shown.isEmpty()) return@forEach
-                        item(key = "month-${month.key}") { MonthHeader(month) }
-                        items(shown, key = { it.id }) { edition ->
+                        if (shown.isEmpty()) return@forEachIndexed
+                        // The two newest months are open; older ones fold into one line each, so the list stays short
+                        // however many editions there are. A search or a filter shows everything that matches.
+                        val narrowed = state.query.isNotBlank() || state.filter != LibraryFilter.All
+                        val open = narrowed || month.key in toggled != (index < 2) || shown.any { it.id == selectedId }
+                        item(key = "month-${month.key}") {
+                            MonthHeader(month, shown.size, open, collapsible = !narrowed) {
+                                toggled = if (month.key in toggled) toggled - month.key else toggled + month.key
+                            }
+                        }
+                        if (open) items(shown, key = { it.id }) { edition ->
                             EditionCard(edition, quizLabels[edition.id], subjects[edition.id].orEmpty(), selected = edition.id == selectedId, onClick = { onOpen(edition) }, onLongClick = { onToggleRead(edition) })
                         }
                     }
@@ -252,14 +263,22 @@ private fun FilterRow(selected: LibraryFilter, onFilter: (LibraryFilter) -> Unit
 }
 
 @Composable
-private fun MonthHeader(month: LibraryMonth) {
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            month.title.uppercase(),
-            style = DeskTheme.type.kicker,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics { heading() },
-        )
+private fun MonthHeader(month: LibraryMonth, count: Int, open: Boolean, collapsible: Boolean, onToggle: () -> Unit) {
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 0f else -90f, label = "month")
+    Column(
+        Modifier.padding(top = 12.dp).let { if (collapsible) it.clickable(role = Role.Button, onClickLabel = if (open) "Fold this month" else "Show this month", onClick = onToggle) else it },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { heading() }) {
+            Text(month.title.uppercase(), style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            if (collapsible) {
+                Text(if (count == 1) "1 edition" else "$count editions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(
+                    androidx.compose.material.icons.Icons.Default.KeyboardArrowDown, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
+                )
+            }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }

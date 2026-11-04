@@ -107,6 +107,7 @@
               var k = ev.currentTarget.dataset.k;
               showAnswer(qe, k, true);
               score(box);
+              renderStep(box);
               post({ t: 'mcq', quiz: q.id, q: n, k: k });
             });
           }
@@ -115,6 +116,81 @@
       })(qs[i], String(i + 1));
     }
     score(box);
+    stepper(box);
+  }
+
+  // One question at a time, like a quiz app: answer, read why, then Next. At the end, the score, and the
+  // option to look back over every question.
+  function stepper(box) {
+    var qs = box.querySelectorAll('.mcq-q');
+    if (!qs.length) return;
+    if (!box._step) {
+      var first = 0;
+      while (first < qs.length && qs[first].dataset.done) first++;
+      box._step = { at: first, review: false };
+      box._prog = el('div', 'mcq-prog');
+      box.insertBefore(box._prog, qs[0]);
+      box._sum = el('div', 'mcq-sum');
+      box.insertBefore(box._sum, box.querySelector('.mcq-bar'));
+      Array.prototype.forEach.call(qs, function (qe, i) {
+        var next = el('button', 'mcq-next');
+        next.type = 'button';
+        next.addEventListener('click', function () { goStep(box, i + 1); });
+        qe.appendChild(next);
+      });
+    }
+    renderStep(box);
+  }
+
+  function goStep(box, i) {
+    box._step.at = i;
+    renderStep(box);
+    var top = parseFloat(getComputedStyle(root).getPropertyValue('--inset-top')) || 0;
+    window.scrollTo({ top: Math.max(0, box.getBoundingClientRect().top + window.scrollY - top - 8), behavior: 'smooth' });
+    setTimeout(R._recapture, 400);
+  }
+
+  function renderStep(box) {
+    var st = box._step;
+    if (!st) return;
+    var qs = box.querySelectorAll('.mcq-q'), n = qs.length, finished = st.at >= n;
+    Array.prototype.forEach.call(qs, function (qe, i) {
+      qe.classList.toggle('step-hidden', !(finished ? st.review : i === st.at));
+      var next = qe.querySelector('.mcq-next');
+      next.hidden = finished || !qe.dataset.done;
+      next.textContent = i < n - 1 ? 'Next question ›' : 'See your score ›';
+    });
+    box._prog.textContent = '';
+    if (!finished) {
+      box._prog.appendChild(el('span', 'mcq-of', 'Question ' + (st.at + 1) + ' of ' + n));
+      var dots = el('span', 'mcq-dots');
+      Array.prototype.forEach.call(qs, function (qe, i) {
+        var right = qe.querySelector('.mcq-opt.is-picked.is-right');
+        dots.appendChild(el('span', i === st.at ? 'on' : qe.dataset.done ? (right ? 'ok' : 'bad') : ''));
+      });
+      box._prog.appendChild(dots);
+    }
+    box._sum.textContent = '';
+    box._sum.hidden = !finished;
+    if (finished) {
+      var right = box.querySelectorAll('.mcq-opt.is-picked.is-right').length;
+      box._sum.appendChild(el('div', 'mcq-big', right + ' of ' + n));
+      box._sum.appendChild(el('p', 'mcq-line', right === n ? 'All right. Nicely done.' : right >= n / 2 ? 'Good. The explanations below cover the misses.' : 'Worth a second look: the explanations are below.'));
+      var list = el('div', 'mcq-list');
+      Array.prototype.forEach.call(qs, function (qe, i) {
+        var ok = !!qe.querySelector('.mcq-opt.is-picked.is-right');
+        var b = el('button', 'mcq-jump ' + (ok ? 'ok ic-ok' : 'bad ic-bad'), String(i + 1));
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Question ' + (i + 1) + (ok ? ', right' : ', wrong'));
+        b.addEventListener('click', function () { st.review = true; renderStep(box); qe.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+        list.appendChild(b);
+      });
+      box._sum.appendChild(list);
+      var rev = el('button', 'mcq-review', st.review ? 'Hide the questions' : 'Review every question');
+      rev.type = 'button';
+      rev.addEventListener('click', function () { st.review = !st.review; renderStep(box); });
+      box._sum.appendChild(rev);
+    }
   }
 
   function showAnswer(qe, k, fresh) {
@@ -131,8 +207,8 @@
     var v = qe.querySelector('.mcq-verdict');
     if (v) {
       var ok = k === right;
-      v.textContent = ok ? '✓ Correct' : '✗ Not quite — the answer is ' + right;
-      v.className = 'mcq-verdict ' + (ok ? 'ok' : 'bad');
+      v.textContent = ok ? 'Correct' : 'Not quite — the answer is ' + right;
+      v.className = 'mcq-verdict ' + (ok ? 'ok ic-ok' : 'bad ic-bad');
     }
     var why = qe.querySelector('.mcq-why');
     if (why) why.hidden = false;
