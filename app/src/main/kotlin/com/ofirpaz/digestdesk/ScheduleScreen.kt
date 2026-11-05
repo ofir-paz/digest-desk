@@ -67,8 +67,8 @@ private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 fun ScheduleScreen(vm: DeskViewModel, onOpenEdition: (String) -> Unit, modifier: Modifier = Modifier) {
     val s by vm.schedule.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    var now by remember { mutableStateOf(ZonedDateTime.now(Slots.ZONE)) }
-    LaunchedEffect(Unit) { while (true) { delay(60_000); now = ZonedDateTime.now(Slots.ZONE) } }
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); now = ZonedDateTime.now() } }
     ScheduleContent(s, settings.fireConfigured, now, ScheduleActions(vm::skip, vm::delay, vm::pause, vm::requestNow, vm::wish, vm::cancelRequest), onOpenEdition, modifier)
 }
 

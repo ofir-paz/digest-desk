@@ -19,7 +19,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 
 /** Something went wrong talking to GitHub. [message] is safe to show: it never contains the token or file contents. */
-public class SyncException(message: String, public val kind: Kind) : Exception(message) {
+public open class SyncException(message: String, public val kind: Kind) : Exception(message) {
     public enum class Kind { Auth, NotFound, RateLimited, Conflict, Network, Server }
 }
 
@@ -40,6 +40,9 @@ public data class RepoRef(val owner: String, val name: String) {
         }
     }
 }
+
+/** The repo exists but has no commits yet (made on GitHub without a README). [GitHubApi.start] fixes that. */
+internal class EmptyRepoException : SyncException("The data repo is empty.", Kind.NotFound)
 
 internal data class TreeEntry(val path: String, val sha: String)
 
@@ -108,8 +111,25 @@ internal class GitHubApi(
 
     /** Writes files on top of main in one commit (used when setting up a new repo). */
     suspend fun writeFiles(files: Map<String, String>, message: String): String {
-        val head = head(null)?.first ?: throw SyncException("The data repo is empty.", SyncException.Kind.NotFound)
+        val head = try {
+            head(null)?.first
+        } catch (_: EmptyRepoException) {
+            start(); head(null)?.first
+        } ?: throw EmptyRepoException()
         return commit(head, commitTree(head), files, message)
+    }
+
+    /**
+     * Gives an empty repo its first commit, a short README on `main`. GitHub's git-data calls refuse to work on a
+     * repo with no commits, but the contents API can make the first one.
+     */
+    suspend fun start() {
+        val readme = "# Digest data\n\nEditions and reading state for the Digest Desk app. Keep this repo private.\n"
+        call("PUT", "$path/contents/README.md", body = buildJsonObject {
+            put("message", "app: start the digest repo")
+            put("content", java.util.Base64.getEncoder().encodeToString(readme.toByteArray(Charsets.UTF_8)))
+            put("branch", "main")
+        })
     }
 
     /** Whether the repo has a file at [file] on main. */
@@ -189,7 +209,7 @@ internal class GitHubApi(
                     SyncException("GitHub asked us to slow down. Trying again later.", SyncException.Kind.RateLimited)
                 status == 403 -> SyncException("The token can't write to this repo. Give it Contents: read and write.", SyncException.Kind.Auth)
                 status == 404 -> SyncException("Repo not found, or the token can't see it.", SyncException.Kind.NotFound)
-                status == 409 && url.contains("/commits/main") -> SyncException("The data repo is empty.", SyncException.Kind.NotFound)
+                status == 409 && url.contains("/commits/main") -> EmptyRepoException()
                 status == 422 || status == 409 -> SyncException("Someone else wrote first", SyncException.Kind.Conflict)
                 else -> SyncException("GitHub answered $status", SyncException.Kind.Server)
             }

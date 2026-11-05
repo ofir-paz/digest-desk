@@ -48,7 +48,7 @@ you and the app never write the same files, so there is never a real conflict.
 
 ## Step 0: what this run is
 
-Times are in the reader's time zone, `schedule.tz` in `user/profile.json` (default `Asia/Jerusalem`). A **slot** is
+Times are in the reader's time zone, `schedule.tz` in `user/profile.json` (set at setup from the phone). A **slot** is
 a scheduled start from `schedule` (for example Monday 07:46 for the Spotlight and Thursday 07:46 for the Issue);
 its slot date is that day's local date.
 

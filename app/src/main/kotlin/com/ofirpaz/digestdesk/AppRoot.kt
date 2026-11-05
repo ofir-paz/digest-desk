@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -217,7 +218,8 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
             // Nothing to read: the rail and the chosen screen take the whole display.
             Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 Rail(dest) { dest = it }
-                Pane(Modifier.weight(1f).fillMaxHeight())
+                // Ends above the taskbar on the inner screen, so nothing hides behind its icons.
+                Pane(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding())
             }
         } else AdaptiveScaffold(
             wide = wide,
@@ -229,7 +231,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
                         Rail(dest) { dest = it }
-                        Pane(Modifier.weight(1f).fillMaxHeight())
+                        Pane(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding())
                     }
                 } else {
                     Column(Modifier.fillMaxSize()) {
@@ -267,7 +269,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                 )
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 24.dp else 96.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (wide) 24.dp else 96.dp))
     }
 
     if (setupOpen) SetupFlow(app, desk, onFinish = { setupOpen = false }, onUseToken = { connecting = true })

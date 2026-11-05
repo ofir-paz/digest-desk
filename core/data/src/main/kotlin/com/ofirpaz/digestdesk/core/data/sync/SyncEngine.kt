@@ -78,7 +78,7 @@ public class SyncEngine internal constructor(
 
     /** Checks the repo and token live, then stores them (the token encrypted). Throws [SyncException] with a clear message. */
     public suspend fun connect(repoText: String, token: String) {
-        val ref = RepoRef.parse(repoText) ?: throw SyncException("Write it as owner/name, for example ofir-paz/digest-data", SyncException.Kind.NotFound)
+        val ref = RepoRef.parse(repoText) ?: throw SyncException("Write it as owner/name, for example your-name/digest-data", SyncException.Kind.NotFound)
         val t = token.trim()
         if (t.length < 20 || t.any { it.isWhitespace() }) throw SyncException("That doesn't look like a GitHub token", SyncException.Kind.Auth)
         val api = apiFactory(ref, t)
@@ -136,7 +136,12 @@ public class SyncEngine internal constructor(
         running.value = true
         try {
             val firstSync = prefs.observeString(HEAD).first() == null
-            val pull = pull(api)
+            val pull = try {
+                pull(api)
+            } catch (_: EmptyRepoException) {
+                api.start()   // a repo made on GitHub without a README: give it a first commit, then carry on
+                pull(api)
+            }
             val pushed = push(api)
             prefs.putString(LAST_OK, clock().toString())
             _lastError.value = null

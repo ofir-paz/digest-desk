@@ -36,7 +36,7 @@ Reference material is in `reference/`. It covers behavior, not design: the old U
 - minSdk 31. compileSdk and targetSdk are the latest stable.
 - Use a Gradle version catalog (`gradle/libs.versions.toml`). Look up current stable versions; don't trust any version written in these docs.
 - The UI is English-only and left-to-right on purpose: `supportsRtl="false"` in the manifest and `DeskTheme` pins the layout direction. A Hebrew phone otherwise mirrors the layout and misplaces punctuation in English text (seen on the Fold). Revisit if a Hebrew translation is added.
-- Schedule logic runs in `ZoneId.of("Asia/Jerusalem")`. Stored instants are UTC ISO-8601 (`2026-11-05T05:46:00Z`).
+- Schedule logic runs in the digest's zone (`tz` in `status/task.json`, else the phone's); nothing is tied to one country. Stored instants are UTC ISO-8601 (`2026-11-05T05:46:00Z`).
 - Kotlin style: official conventions, explicit API visibility in core modules, no `!!` in production code.
 - Commits are small, with messages that say why.
 

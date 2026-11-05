@@ -32,7 +32,7 @@ Because every file has exactly one writer, a push only ever needs a rebase onto 
 
 - **JSON:** UTF-8 with 2-space indent. Every JSON file has `"schema": 1`. Readers ignore unknown fields, and writers preserve unknown fields in files they rewrite.
 - **Instants:** UTC ISO-8601 with `Z`, such as `"2026-11-05T05:46:00Z"`. Milliseconds are allowed.
-- **Local dates and times:** Asia/Jerusalem.
+- **Local dates and times:** in the digest's time zone, `tz` in `status/task.json` (Asia/Jerusalem for the original digest). The app falls back to the phone's zone.
   - A slot date is `"YYYY-MM-DD"`.
   - A local start time is `"YYYY-MM-DDTHH:MM"`, with no offset.
 - **Slots:** Monday 07:46 is the Spotlight and Thursday 07:46 is the Issue. A slot's date is that day's local date.

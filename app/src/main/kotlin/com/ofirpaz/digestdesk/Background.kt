@@ -86,9 +86,9 @@ object SyncScheduler {
     /** Checks at about 20 and 45 minutes after the next edition is due, when it has usually just arrived. */
     suspend fun planAroundSlots(app: DigestDeskApp) {
         val data = try { app.data.await() } catch (_: Exception) { return }
-        val next = Slots.upcoming(data.user.observeTask().first(), data.user.observeSchedule().first(), ZonedDateTime.now(Slots.ZONE), 1)
+        val next = Slots.upcoming(data.user.observeTask().first(), data.user.observeSchedule().first(), ZonedDateTime.now(), 1)
             .firstOrNull { it.state == SlotState.Scheduled || it.state == SlotState.Delayed } ?: return
-        listOf(20L, 45L).forEachIndexed { i, minutes -> at(app, "sync-slot-$i", Duration.between(ZonedDateTime.now(Slots.ZONE), next.start.plusMinutes(minutes))) }
+        listOf(20L, 45L).forEachIndexed { i, minutes -> at(app, "sync-slot-$i", Duration.between(ZonedDateTime.now(), next.start.plusMinutes(minutes))) }
     }
 
     /** Checks after a "Get it now" request, at roughly 15, 25 and 40 minutes. */
@@ -151,10 +151,10 @@ enum class SlotState { Scheduled, Skipped, Delayed, Paused, Writing, Disabled }
 data class Slot(val date: String, val kind: String, val start: ZonedDateTime, val state: SlotState, val delayedTo: String?, val usual: java.time.LocalDateTime)
 
 object Slots {
-    val ZONE: java.time.ZoneId = java.time.ZoneId.of("Asia/Jerusalem")
-
-    /** The next [count] slots from [now], with what will happen to each. */
-    fun upcoming(task: TaskInfo, control: ScheduleControl, now: ZonedDateTime, count: Int, writingSlot: String? = null): List<Slot> {
+    /** The next [count] slots from [from], with what will happen to each. Times are in the digest's own zone. */
+    fun upcoming(task: TaskInfo, control: ScheduleControl, from: ZonedDateTime, count: Int, writingSlot: String? = null): List<Slot> {
+        val zone = task.zone
+        val now = from.withZoneSameInstant(zone)
         val out = mutableListOf<Slot>()
         var day = now.toLocalDate()
         while (out.size < count && day.isBefore(now.toLocalDate().plusDays(60))) {
@@ -163,7 +163,7 @@ object Slots {
                 val (h, m) = s.time.split(":").map { it.toIntOrNull() ?: 0 }.let { it[0] to it.getOrElse(1) { 0 } }
                 val date = day.toString()
                 val delayed = control.delays[date]
-                val start = delayed?.let { runCatching { java.time.LocalDateTime.parse(it).atZone(ZONE) }.getOrNull() } ?: day.atTime(h, m).atZone(ZONE)
+                val start = delayed?.let { runCatching { java.time.LocalDateTime.parse(it).atZone(zone) }.getOrNull() } ?: day.atTime(h, m).atZone(zone)
                 // A slot stays listed until its edition is about due (start plus 2 hours).
                 if (start.plusHours(2).isBefore(now)) continue
                 val state = when {

@@ -134,6 +134,18 @@ class SyncEngineTest {
     }
 
     @Test
+    fun startsAnEmptyRepoAndSendsWhatWaited() = runBlocking {
+        gh.empty = true
+        sync.connect("someone/digest-data", "github_pat_" + "x".repeat(40))
+        val paper = PaperJson("A paper", "Alpha", url = "https://arxiv.org/abs/2601.00001", arxiv = "2601.00001")
+        user.setSaved("arxiv:2601.00001", paper, null, true)
+        assertEquals(1, sync.sync().pushed)
+        assertTrue(gh.files.containsKey("README.md"))
+        assertTrue(gh.files.containsKey("user/saved/arxiv-2601.00001.json"))
+        assertEquals(0, sync.status.first().pending)
+    }
+
+    @Test
     fun badTokenGivesAClearMessage() = runBlocking {
         gh.acceptToken = false
         val e = runCatching { sync.connect("someone/digest-data", "github_pat_" + "y".repeat(40)) }.exceptionOrNull()
@@ -151,6 +163,7 @@ class SyncEngineTest {
         var raceOnNextRef = false
         var acceptToken = true
         var blobReads = 0
+        var empty = false
         private var counter = 0
 
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -188,7 +201,15 @@ class SyncEngineTest {
             method == "POST" && path == "/labels" -> if (labels.add(Json.parseToJsonElement(body).jsonObject["name"]!!.jsonPrimitive.content)) 201 to "{}" else 422 to "{}"
             method == "POST" && path == "/issues" -> { issues += Json.parseToJsonElement(body).jsonObject; 201 to """{"number":${issues.size}}""" }
             method == "GET" && path.startsWith("/contents/") -> if (files.containsKey(path.removePrefix("/contents/"))) 200 to "{}" else 404 to "{}"
-            method == "GET" && path == "/commits/main" -> 200 to head
+            method == "GET" && path == "/commits/main" -> if (empty) 409 to """{"message":"Git Repository is empty."}""" else 200 to head
+            method == "PUT" && path.startsWith("/contents/") -> {
+                // Only allowed as the first commit here, which is all the app uses it for.
+                val o = Json.parseToJsonElement(body).jsonObject
+                files[path.removePrefix("/contents/")] = String(java.util.Base64.getDecoder().decode(o["content"]!!.jsonPrimitive.content))
+                empty = false
+                commit()
+                201 to "{}"
+            }
             method == "GET" && path.startsWith("/git/commits/") -> 200 to """{"tree":{"sha":"${commits[path.substringAfterLast('/')]}"}}"""
             method == "GET" && path.startsWith("/git/trees/") -> {
                 val t = trees.getValue(path.substringAfterLast('/'))

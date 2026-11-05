@@ -83,7 +83,7 @@ class ScreensScreenshotTest {
     @Test fun quizzes() = shot("quizzes") { QuizzesContent(quizzes, {}) }
 
     private val actions = ScheduleActions({ _, _ -> }, { _, _ -> }, {}, { _, _, _ -> }, {}, {})
-    private val now = ZonedDateTime.of(2026, 11, 1, 12, 0, 0, 0, Slots.ZONE)
+    private val now = ZonedDateTime.of(2026, 11, 1, 12, 0, 0, 0, java.time.ZoneId.of("Asia/Jerusalem"))
 
     @Test fun schedule() = shot("schedule") {
         ScheduleContent(

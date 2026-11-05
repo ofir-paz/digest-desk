@@ -84,7 +84,15 @@ public data class DigestSchedule(val tz: String, val issue: EditionSlot?, val sp
 
 public data class TaskSlot(val weekday: Int, val time: String, val kind: String)
 
-public data class TaskInfo(val slots: List<TaskSlot>, val enabled: Boolean, val arrivalMinutes: Pair<Int, Int>) {
+/** The digest's own schedule, from `status/task.json`. [tz] is the zone its times are in; without one, the phone's. */
+public data class TaskInfo(
+    val slots: List<TaskSlot>,
+    val enabled: Boolean,
+    val arrivalMinutes: Pair<Int, Int>,
+    val tz: String = ZoneId.systemDefault().id,
+) {
+    public val zone: ZoneId get() = runCatching { ZoneId.of(tz) }.getOrDefault(ZoneId.systemDefault())
+
     public companion object {
         public val DEFAULT: TaskInfo = TaskInfo(
             listOf(TaskSlot(1, "07:46", "spotlight"), TaskSlot(4, "07:46", "issue")),
@@ -252,7 +260,7 @@ public class UserData internal constructor(
             TaskSlot(so.int("weekday") ?: return@mapNotNull null, so.str("time") ?: "07:46", so.str("kind") ?: "issue")
         }?.takeIf { it.isNotEmpty() } ?: TaskInfo.DEFAULT.slots
         val arrival = (o["arrivalMinutes"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.intOrNull }
-        TaskInfo(slots, o.bool("enabled") ?: true, if (arrival?.size == 2) arrival[0] to arrival[1] else 15 to 25)
+        TaskInfo(slots, o.bool("enabled") ?: true, if (arrival?.size == 2) arrival[0] to arrival[1] else 15 to 25, o.str("tz") ?: ZoneId.systemDefault().id)
     }
 
     public fun observeRun(): Flow<RunStatus?> = repo.observe("status/run.json").map { r ->
@@ -274,7 +282,7 @@ public class UserData internal constructor(
         val old = read(SCHEDULE)
         val next = change(scheduleFrom(old))
         // Entries more than a week old are dropped whenever the file is rewritten.
-        val cutoff = LocalDate.now(ZONE).minusDays(7).toString()
+        val cutoff = LocalDate.now().minusDays(7).toString()
         val skips = next.skips.filter { it >= cutoff }.sorted()
         val delays = next.delays.filterKeys { it >= cutoff }.toSortedMap()
         write(SCHEDULE, merge(old, mapOf(
@@ -371,7 +379,6 @@ public class UserData internal constructor(
     internal companion object {
         const val SCHEDULE = "user/control/schedule.json"
         const val PROFILE = "user/profile.json"
-        val ZONE: ZoneId = ZoneId.of("Asia/Jerusalem")
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         val pretty = Json { prettyPrint = true; prettyPrintIndent = "  " }
 
@@ -443,7 +450,7 @@ internal fun profileScheduleFrom(o: JsonObject?): DigestSchedule? {
         val time = (so["time"] as? JsonPrimitive)?.content?.takeIf { Regex("\\d{2}:\\d{2}").matches(it) } ?: "07:46"
         return EditionSlot(day, time)
     }
-    return DigestSchedule((o["tz"] as? JsonPrimitive)?.content ?: "Asia/Jerusalem", slot("issue"), slot("spotlight"))
+    return DigestSchedule((o["tz"] as? JsonPrimitive)?.content ?: ZoneId.systemDefault().id, slot("issue"), slot("spotlight"))
 }
 
 /** The schedule as it appears in user/profile.json. */
