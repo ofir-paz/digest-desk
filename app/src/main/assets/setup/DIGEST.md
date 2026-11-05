@@ -49,8 +49,9 @@ you and the app never write the same files, so there is never a real conflict.
 ## Step 0: what this run is
 
 Times are in the reader's time zone, `schedule.tz` in `user/profile.json` (set at setup from the phone). A **slot** is
-a scheduled start from `schedule` (for example Monday 07:46 for the Spotlight and Thursday 07:46 for the Issue);
-its slot date is that day's local date.
+a scheduled start from `schedule`: a Spotlight at `time` on each day in `spotlightDays`, and an Issue at `time` on each
+day in `issueDays` (ISO weekdays; either list may be empty; older profiles have only `spotlight` and `issue`, one day
+each). If a day has both, write the Issue. Its slot date is that day's local date.
 
 1. Write `status/task.json`: `{"schema":1,"tz":"<tz>","slots":[{"weekday":<ISO 1-7>,"time":"HH:MM","kind":"spotlight|issue"}, ...],"enabled":true,"arrivalMinutes":[15,25],"updatedAt":"<now>"}`, from the profile's `schedule`.
 2. Decide (first match wins):

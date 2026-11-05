@@ -80,7 +80,28 @@ public data class Profile(
 public data class EditionSlot(val weekday: Int, val time: String)
 
 /** The reader's chosen schedule: an Issue and a Spotlight slot (either may be off), in a time zone. */
-public data class DigestSchedule(val tz: String, val issue: EditionSlot?, val spotlight: EditionSlot?)
+public data class DigestSchedule(
+    val tz: String,
+    val issue: EditionSlot?,
+    val spotlight: EditionSlot?,
+    /** Every weekday (ISO 1-7) with an Issue; [issue] is the first of them, kept for readers of contract v1.2. */
+    val issueDays: List<Int> = listOfNotNull(issue?.weekday),
+    val spotlightDays: List<Int> = listOfNotNull(spotlight?.weekday),
+) {
+    /** The one start time all editions share. */
+    val time: String get() = issue?.time ?: spotlight?.time ?: DEFAULT_TIME
+
+    public companion object {
+        public const val DEFAULT_TIME: String = "08:00"
+
+        /** Any number of days for each kind (none means that kind is off), all at [time]. */
+        public fun of(tz: String, issueDays: Collection<Int>, spotlightDays: Collection<Int>, time: String): DigestSchedule {
+            val i = issueDays.filter { it in 1..7 }.distinct().sorted()
+            val s = spotlightDays.filter { it in 1..7 }.distinct().sorted()
+            return DigestSchedule(tz, i.firstOrNull()?.let { EditionSlot(it, time) }, s.firstOrNull()?.let { EditionSlot(it, time) }, i, s)
+        }
+    }
+}
 
 public data class TaskSlot(val weekday: Int, val time: String, val kind: String)
 
@@ -439,7 +460,11 @@ internal fun profileFrom(o: JsonObject): Profile {
 
 internal fun scheduleJson(s: DigestSchedule): JsonObject {
     fun slot(e: EditionSlot?) = e?.let { JsonObject(mapOf("weekday" to JsonPrimitive(it.weekday), "time" to JsonPrimitive(it.time))) } ?: JsonNull
-    return JsonObject(mapOf("tz" to JsonPrimitive(s.tz), "issue" to slot(s.issue), "spotlight" to slot(s.spotlight)))
+    fun days(d: List<Int>) = JsonArray(d.map(::JsonPrimitive))
+    return JsonObject(mapOf(
+        "tz" to JsonPrimitive(s.tz), "issue" to slot(s.issue), "spotlight" to slot(s.spotlight),
+        "issueDays" to days(s.issueDays), "spotlightDays" to days(s.spotlightDays),
+    ))
 }
 
 internal fun profileScheduleFrom(o: JsonObject?): DigestSchedule? {
@@ -450,7 +475,13 @@ internal fun profileScheduleFrom(o: JsonObject?): DigestSchedule? {
         val time = (so["time"] as? JsonPrimitive)?.content?.takeIf { Regex("\\d{2}:\\d{2}").matches(it) } ?: "07:46"
         return EditionSlot(day, time)
     }
-    return DigestSchedule((o["tz"] as? JsonPrimitive)?.content ?: ZoneId.systemDefault().id, slot("issue"), slot("spotlight"))
+    val tz = (o["tz"] as? JsonPrimitive)?.content ?: ZoneId.systemDefault().id
+    val issue = slot("issue")
+    val spotlight = slot("spotlight")
+    fun days(k: String, first: EditionSlot?): List<Int> =
+        (o[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull?.takeIf { d -> d in 1..7 } } ?: listOfNotNull(first?.weekday)
+    val time = issue?.time ?: spotlight?.time ?: DigestSchedule.DEFAULT_TIME
+    return DigestSchedule.of(tz, days("issueDays", issue), days("spotlightDays", spotlight), time)
 }
 
 /** The schedule as it appears in user/profile.json. */

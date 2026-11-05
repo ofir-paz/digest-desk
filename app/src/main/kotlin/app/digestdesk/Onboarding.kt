@@ -23,13 +23,19 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -55,13 +61,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.digestdesk.core.data.DigestSchedule
-import app.digestdesk.core.data.EditionSlot
+import app.digestdesk.core.designsystem.DeskIcons
 import app.digestdesk.core.data.Profile
 import app.digestdesk.core.data.sync.DeviceCode
 import app.digestdesk.core.data.sync.GitHubAccount
@@ -74,6 +81,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -98,6 +106,12 @@ class SetupViewModel(private val app: DigestDeskApp) : ViewModel() {
     private val _signIn = MutableStateFlow<SignInState>(SignInState.Idle)
     val signIn: StateFlow<SignInState> = _signIn.asStateFlow()
     private var job: Job? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    /** The token once GitHub gave it, so a failed repo step can be retried without signing in again. */
+    private var token: String? = null
+
+    /** The app is in front again (back from the browser): check with GitHub now. */
+    fun onResume() { wake.trySend(Unit) }
 
     val canSignIn: Boolean get() = BuildConfig.GITHUB_CLIENT_ID.isNotBlank()
 
@@ -105,12 +119,18 @@ class SetupViewModel(private val app: DigestDeskApp) : ViewModel() {
         job?.cancel()
         job = viewModelScope.launch {
             try {
+                val known = token
+                if (known != null) {
+                    prepare(known)
+                    return@launch
+                }
                 _signIn.value = SignInState.Starting
                 val flow = GitHubSignIn(BuildConfig.GITHUB_CLIENT_ID)
                 val code = flow.start()
                 _signIn.value = SignInState.ShowCode(code)
-                val token = flow.awaitToken(code)
-                prepare(token)
+                val t = flow.awaitToken(code, wake)
+                token = t
+                prepare(t)
             } catch (e: SyncException) {
                 _signIn.value = SignInState.Failed(e.message ?: "Something went wrong")
             } catch (_: Exception) {
@@ -134,7 +154,7 @@ class SetupViewModel(private val app: DigestDeskApp) : ViewModel() {
         try { data.sync.sync() } catch (_: Exception) { /* the library shows sync problems */ }
     }
 
-    fun reset() { job?.cancel(); _signIn.value = SignInState.Idle }
+    fun reset() { job?.cancel(); token = null; _signIn.value = SignInState.Idle }
 
     suspend fun connectedRepo(): RepoRef? = app.data.await().sync.repoRef()
 
@@ -160,7 +180,6 @@ private val KNOWS = listOf(
 )
 private val GOALS = listOf("Stay current", "A map of the field: venues, labs, authors", "Keep sharp with quizzes", "Ideas for my research", "Tools for my work")
 private val DAYS = listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
-private val TIMES = listOf("06:46", "07:46", "08:46", "12:46", "17:46", "20:46")
 
 /**
  * First-run setup, one question at a time. Everything is a tap except two optional text boxes; the only
@@ -182,9 +201,9 @@ fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onU
     var goals by rememberSaveable { mutableStateOf(listOf(GOALS[0])) }
     var goalsText by rememberSaveable { mutableStateOf("") }
     var interests by remember { mutableStateOf(DEFAULT_INTERESTS) }
-    var issueDay by rememberSaveable { mutableStateOf<Int?>(4) }
-    var spotlightDay by rememberSaveable { mutableStateOf<Int?>(1) }
-    var time by rememberSaveable { mutableStateOf("07:46") }
+    var issueDays by rememberSaveable { mutableStateOf(listOf(4)) }
+    var spotlightDays by rememberSaveable { mutableStateOf(listOf(1)) }
+    var time by rememberSaveable { mutableStateOf(DigestSchedule.DEFAULT_TIME) }
     var repo by rememberSaveable { mutableStateOf<String?>(null) }
     var claudeAppDone by rememberSaveable { mutableStateOf(false) }
     var taskDone by rememberSaveable { mutableStateOf(false) }
@@ -214,11 +233,7 @@ fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onU
             knows = (knows + listOfNotNull(knowsText.trim().ifEmpty { null })).joinToString(", "),
             wants = (goals + listOfNotNull(goalsText.trim().ifEmpty { null })).joinToString(". "),
             interests = interests,
-            schedule = DigestSchedule(
-                ZoneId.systemDefault().id,
-                issueDay?.let { EditionSlot(it, time) },
-                spotlightDay?.let { EditionSlot(it, time) },
-            ),
+            schedule = DigestSchedule.of(ZoneId.systemDefault().id, issueDays, spotlightDays, startFor(time)),
         )
     }
 
@@ -275,13 +290,16 @@ fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onU
                             OutlinedTextField(goalsText, { goalsText = it.take(500) }, label = { Text("Anything else? (optional)") }, modifier = Modifier.fillMaxWidth())
                         }
                         Step.Schedule -> {
-                            Question("When should it arrive?", "Times are in your time zone, ${ZoneId.systemDefault().id}. You can skip or delay any edition later.")
-                            Label("The weekly Issue")
-                            DayChips(issueDay) { issueDay = it }
+                            Question("When should it arrive?", "Pick any days for each, or none. Times are in your time zone, ${ZoneId.systemDefault().id}. You can skip or delay any edition later.")
+                            Label("The Issue (several papers)")
+                            DayChips(issueDays) { issueDays = it }
                             Label("The Spotlight (one paper)")
-                            DayChips(spotlightDay) { spotlightDay = it }
-                            Label("At")
-                            Chips(TIMES, listOf(time), single = true) { time = it.firstOrNull() ?: time }
+                            DayChips(spotlightDays) { spotlightDays = it }
+                            if (issueDays.isEmpty() && spotlightDays.isEmpty()) {
+                                Muted("Nothing on a schedule: editions come only when you ask for one (Schedule → Get it now).")
+                            }
+                            Label("Arrives at")
+                            ArrivalTime(time) { time = it }
                         }
                         Step.Claude -> ClaudeStep(
                             repo = repo,
@@ -345,12 +363,13 @@ private fun GitHubStep(setup: SetupViewModel, state: SignInState, repo: String?,
         else -> when (state) {
             SignInState.Idle, is SignInState.Failed -> {
                 if (state is SignInState.Failed) Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = setup::startSignIn) { Text("Sign in with GitHub") }
+                Button(onClick = setup::startSignIn) { Text(if (state is SignInState.Failed) "Try again" else "Sign in with GitHub") }
                 TextButton(onClick = { openWeb(context, "https://github.com/signup") }) { Text("No GitHub account? Make one (free)") }
             }
             SignInState.Starting -> Waiting("Asking GitHub for a code…")
             is SignInState.ShowCode -> {
                 LaunchedEffect(state.code.userCode) { copyText(context, "GitHub code", state.code.userCode) }
+                LifecycleResumeEffect(Unit) { setup.onResume(); onPauseOrDispose { } }
                 Muted("1. Open GitHub. 2. Paste this code (it's copied). 3. Tap Authorize. Then come back here.")
                 Text(
                     state.code.userCode, fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.SemiBold,
@@ -407,12 +426,29 @@ fun setupMessage(repo: String, schedule: DigestSchedule?): String = """Please cr
 
 If Claude doesn't have access to the repository yet, tell me how to give it."""
 
-private fun scheduleSummary(s: DigestSchedule?): String {
-    if (s == null) return "a Spotlight every Monday and an Issue every Thursday at 07:46"
-    fun day(d: Int) = listOf("Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays")[d - 1]
-    val parts = listOfNotNull(s.spotlight?.let { "a Spotlight on ${day(it.weekday)} at ${it.time}" }, s.issue?.let { "an Issue on ${day(it.weekday)} at ${it.time}" })
-    return (parts.ifEmpty { listOf("an Issue on Thursdays at 07:46") }).joinToString(" and ") + ", time zone ${s.tz}"
+internal fun scheduleSummary(s: DigestSchedule?): String {
+    if (s == null) return "a Spotlight every Monday and an Issue every Thursday at ${DigestSchedule.DEFAULT_TIME}"
+    val names = listOf("Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays")
+    fun days(d: List<Int>): String {
+        val n = d.map { names[it - 1] }
+        return if (n.size <= 1) n.joinToString() else n.dropLast(1).joinToString(", ") + " and " + n.last()
+    }
+    val parts = listOfNotNull(
+        s.spotlightDays.takeIf { it.isNotEmpty() }?.let { "a Spotlight on ${days(it)}" },
+        s.issueDays.takeIf { it.isNotEmpty() }?.let { "an Issue on ${days(it)}" },
+    )
+    if (parts.isEmpty()) return "no regular editions, only when asked for (time zone ${s.tz})"
+    return parts.joinToString("; ") + ", starting at ${s.time} so it's ready by about ${arrivalFor(s.time)}, time zone ${s.tz}"
 }
+
+/** A run takes 15 to 25 minutes, so it starts this long before the chosen arrival time. */
+private const val RUN_MINUTES = 20L
+
+internal fun startFor(arrival: String): String =
+    runCatching { java.time.LocalTime.parse(arrival).minusMinutes(RUN_MINUTES).toString() }.getOrDefault(arrival)
+
+internal fun arrivalFor(start: String): String =
+    runCatching { java.time.LocalTime.parse(start).plusMinutes(RUN_MINUTES).toString() }.getOrDefault(start)
 
 @Composable
 private fun Task(n: Int, done: Boolean, title: String, detail: String, action: String, onClick: () -> Unit, enabled: Boolean = true) {
@@ -498,10 +534,35 @@ private fun Chips(options: List<String>, selected: List<String>, single: Boolean
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DayChips(day: Int?, onChange: (Int?) -> Unit) {
+private fun DayChips(days: List<Int>, onChange: (List<Int>) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DAYS.forEach { (d, l) -> FilterChip(selected = day == d, onClick = { onChange(d) }, label = { Text(l) }) }
-        FilterChip(selected = day == null, onClick = { onChange(null) }, label = { Text("Off") })
+        DAYS.forEach { (d, l) ->
+            val on = d in days
+            FilterChip(selected = on, onClick = { onChange(if (on) days - d else (days + d).sorted()) }, label = { Text(l) })
+        }
+    }
+}
+
+/** The arrival time as a button; tapping it opens a clock. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArrivalTime(time: String, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = true }) {
+        Icon(DeskIcons.Schedule, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(time, style = MaterialTheme.typography.titleLarge)
+    }
+    if (open) {
+        val (h, m) = time.split(":").map { it.toIntOrNull() ?: 0 }.let { it[0] to it.getOrElse(1) { 0 } }
+        val state = rememberTimePickerState(initialHour = h, initialMinute = m, is24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current))
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = { TextButton(onClick = { onChange("%02d:%02d".format(state.hour, state.minute)); open = false }) { Text("Set") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            title = { Text("Arrival time") },
+            text = { TimePicker(state) },
+        )
     }
 }
 

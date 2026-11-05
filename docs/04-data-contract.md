@@ -396,7 +396,7 @@ The reader's profile and topic weights, edited in the app under Settings → Pro
 - `level` is 1–5 in steps of 0.5. It replaces the hard-coded weights in the task's topic selection: treat it as sampling frequency across editions, exactly as the task's ratings work today. Landmarks are covered whatever the level.
 - `about`, `research`, `knows` and `wants` replace the task's "Who Ofir is" section. They are personal: never put them in the friends' copy.
 - If the file is missing, the task keeps using its built-in profile and weights.
-- `schedule` (added in v1.2, optional): `{"tz": "Asia/Jerusalem", "issue": {"weekday": 4, "time": "07:46"}, "spotlight": {"weekday": 1, "time": "07:46"}}`. ISO weekdays; either slot may be `null` (off). It is what the person chose at setup; the scheduled task's own schedule is set from it.
+- `schedule` (added in v1.2, optional): `{"tz": "Asia/Jerusalem", "issue": {"weekday": 4, "time": "07:46"}, "spotlight": {"weekday": 1, "time": "07:46"}}`. ISO weekdays; either slot may be `null` (off). It is what the person chose at setup; the scheduled task's own schedule is set from it. Since v1.3 it also has `issueDays` and `spotlightDays`: every chosen weekday for each kind (either may be empty), all at the same start time; `issue` and `spotlight` are then the first of each, kept for older readers.
 - Read it at the start of every run (with the schedule and requests).
 
 ### Digests set up from the app (added in v1.2)
@@ -439,3 +439,4 @@ trigger (05) still works for digests that have one.
 - **v1** (2026-11-01): initial contract.
 - **v1.2** (2026-11-04): digests set up from the app: `DIGEST.md` and `README.md` written by the app at setup, `status/log.md` kept by the task, `schedule` in `user/profile.json`, and `digest-now` issues to start a run. Nothing changes for a task that doesn't use them.
 - **v1.1** (2026-11-03): add `user/profile.json` (app-owned): the reader's profile and 1–5 topic weights. The task reads it each run and uses it in place of its built-in "Who Ofir is" section and Step 3 ratings; it falls back to those when the file is missing.
+- **v1.3** (2026-11-05): `issueDays` and `spotlightDays` in the profile's `schedule`, so a reader can have several Issue or Spotlight days, or none of one kind. Additive: `issue` and `spotlight` stay.

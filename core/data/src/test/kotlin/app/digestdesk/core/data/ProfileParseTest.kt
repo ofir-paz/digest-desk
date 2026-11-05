@@ -19,4 +19,20 @@ class ProfileParseTest {
         assertNotNull(parseProfile("﻿" + file))
         assertNotNull(parseProfile("Here is your profile:\n```json\n$file\n```"))
     }
+
+    @Test
+    fun scheduleWithSeveralDaysRoundTrips() {
+        val s = DigestSchedule.of("Europe/Berlin", listOf(4, 2), emptyList(), "07:40")
+        val back = profileScheduleFrom(profileScheduleJson(s))
+        assertEquals(listOf(2, 4), back?.issueDays)
+        assertEquals(emptyList<Int>(), back?.spotlightDays)
+        assertEquals(EditionSlot(2, "07:40"), back?.issue)
+        assertEquals(null, back?.spotlight)
+        // A v1.2 profile: one day each, no lists.
+        val old = profileScheduleFrom(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"tz":"Asia/Jerusalem","issue":{"weekday":4,"time":"07:46"},"spotlight":{"weekday":1,"time":"07:46"}}""",
+        ) as kotlinx.serialization.json.JsonObject)
+        assertEquals(listOf(4), old?.issueDays)
+        assertEquals(listOf(1), old?.spotlightDays)
+    }
 }

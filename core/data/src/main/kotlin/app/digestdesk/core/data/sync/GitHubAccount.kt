@@ -1,7 +1,9 @@
 package app.digestdesk.core.data.sync
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,16 +35,32 @@ public class GitHubSignIn(private val clientId: String) {
         )
     }
 
-    /** Waits until the person approves on GitHub. Returns the token, or throws if they declined or the code expired. */
-    public suspend fun awaitToken(code: DeviceCode): String {
+    /**
+     * Waits until the person approves on GitHub. Returns the token, or throws if they declined or the code expired.
+     *
+     * The person is in the browser meanwhile, so the app is in the background: Android may freeze it and cut a
+     * check off half way. A failed check is therefore not an error; the next one simply tries again. Sending to
+     * [wake] (when the app comes back to the front) checks at once instead of waiting for the next interval.
+     */
+    public suspend fun awaitToken(code: DeviceCode, wake: ReceiveChannel<Unit>? = null): String {
         var interval = code.intervalSeconds.coerceAtLeast(5)
         val deadline = System.currentTimeMillis() + code.expiresInSeconds * 1_000L
+        var lastPoll = System.currentTimeMillis()
         while (System.currentTimeMillis() < deadline) {
-            delay(interval * 1_000L)
-            val o = post(
-                "https://github.com/login/oauth/access_token",
-                "client_id=${enc(clientId)}&device_code=${enc(code.deviceCode)}&grant_type=urn:ietf:params:oauth:grant-type:device_code",
-            )
+            if (wake == null) delay(interval * 1_000L)
+            else withTimeoutOrNull(interval * 1_000L) { wake.receive() }
+            // GitHub asks for a gap of at least [interval] between checks; an early wake waits out the rest.
+            val gap = interval * 1_000L - (System.currentTimeMillis() - lastPoll)
+            if (gap > 0) delay(gap)
+            lastPoll = System.currentTimeMillis()
+            val o = try {
+                post(
+                    "https://github.com/login/oauth/access_token",
+                    "client_id=${enc(clientId)}&device_code=${enc(code.deviceCode)}&grant_type=urn:ietf:params:oauth:grant-type:device_code",
+                )
+            } catch (e: SyncException) {
+                if (e.kind == SyncException.Kind.Network) continue else throw e
+            }
             o.str("access_token")?.let { return it }
             when (o.str("error")) {
                 "authorization_pending" -> Unit
