@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.ofirpaz.digestdesk.core.reader"
+    namespace = "app.digestdesk.core.reader"
     buildFeatures {
         compose = true
     }

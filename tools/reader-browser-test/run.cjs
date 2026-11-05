@@ -19,7 +19,7 @@ const ASSETS = path.join(ROOT, 'core/reader/src/main/assets/reader');
 const FONTS = path.join(ROOT, 'core/designsystem/src/main/res/font');
 const SYNTHETIC = path.join(ROOT, 'core/data/src/test/resources/synthetic');
 const REAL = path.join(ROOT, 'seed-data-repo/editions');
-const PARSER = path.join(ROOT, 'core/data/src/main/kotlin/com/ofirpaz/digestdesk/core/data/importer/EditionParser.kt');
+const PARSER = path.join(ROOT, 'core/data/src/main/kotlin/app/digestdesk/core/data/importer/EditionParser.kt');
 const shotsDir = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 
 const hasReal = fs.existsSync(REAL) && fs.readdirSync(REAL).length > 0;

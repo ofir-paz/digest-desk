@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.ofirpaz.digestdesk.core.security"
+    namespace = "app.digestdesk.core.security"
 }
 
 kotlin {

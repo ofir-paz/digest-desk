@@ -138,7 +138,6 @@ case "$mode" in
     ;;
   --public-review)
     echo "Details to review before making this repository public (not secrets, but personal or internal)."
-    echo "The package name com.ofirpaz.* is expected and is not listed."
     review=0
     hits="$(git grep -cIE 'trig_[A-Za-z0-9]{12,}|claude\.ai/artifact/[A-Za-z0-9]{10,}|Ofir|ofir-paz|Ophir|friends?' -- . ':!tools' ':!licenses' || true)"
     if [ -n "$hits" ]; then

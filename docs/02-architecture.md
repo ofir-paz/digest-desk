@@ -283,7 +283,5 @@ If Ofir adds an Anthropic API key (billed separately from his Claude subscriptio
 ## Build and signing
 
 - **Debug:** `applicationIdSuffix ".dev"`, signed with the default debug key. It installs beside the release app.
-- **Release:** sign with `signing/desk-signing.p12` (PKCS12, alias `desk`; the password is in `signing/desk-signing.pass`). It can then **install over the current wrapper app** (same applicationId, `com.ofirpaz.digestdesk`). The wrapper is versionCode 1, so use 2 or higher.
-  - Read the keystore path and passwords from `~/.gradle/gradle.properties` or `local.properties`, never from the repo.
-  - Alternatively, uninstall the wrapper once (`adb uninstall com.ofirpaz.digestdesk`) and use a new key.
+- **Release:** applicationId `app.digestdesk`, signed with the one permanent key (`CN=Digest Desk`, alias `desk`), which Ofir keeps outside the repo. Gradle reads it from `~/.gradle/gradle.properties` (`DESK_STORE_FILE`, `DESK_STORE_PASSWORD`) or from the environment (`DESK_KEYSTORE_B64`, `DESK_STORE_PASSWORD`). The old wrapper (`com.ofirpaz.digestdesk`) is a different app now; uninstall it.
 - **Distribution:** installs over adb aren't subject to Google's upcoming developer-verification checks for sideloaded apps. That makes adb, or Android Studio's Run, the simplest way to install release builds too.

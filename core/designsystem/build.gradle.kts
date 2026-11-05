@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.ofirpaz.digestdesk.core.designsystem"
+    namespace = "app.digestdesk.core.designsystem"
     buildFeatures {
         compose = true
     }

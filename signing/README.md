@@ -1,17 +1,14 @@
 # Release signing key (never commit this folder)
 
-This is the key the current Digest Desk wrapper app (`com.ofirpaz.digestdesk`, versionCode 1) was signed with. A release build signed with it installs **over** the wrapper on the phone.
+Digest Desk is signed with one permanent key: `CN=Digest Desk`, alias `desk`, PKCS12, made 2026-11-05.
+SHA-256 fingerprint `90:10:F8:A0:3D:80:31:8B:C0:F7:2F:9F:CB:6D:D4:A8:CA:09:BB:48:0C:DF:7E:FF:6C:F2:37:EA:78:C9:98:E4`.
 
-| Item | Value |
-|---|---|
-| Keystore | `desk-signing.p12` (PKCS12) |
-| Alias | `desk` |
-| Store and key password | the contents of `desk-signing.pass` (one line) |
+Every update must be signed with it, or phones that have the app refuse the update. Ofir keeps the key and its
+password (in a password manager, with a backup). Never commit them.
 
-**Set-up:**
+- **On a computer:** point `~/.gradle/gradle.properties` at it: `DESK_STORE_FILE`, `DESK_STORE_PASSWORD`
+  (alias and key password default to `desk` and the store password).
+- **In a Claude cloud session:** the environment's variables `DESK_KEYSTORE_B64` (the .p12 in base64) and
+  `DESK_STORE_PASSWORD`.
 
-- Move both files somewhere outside the repo, for example `~/.android-keys/digest-desk/`.
-- Point Gradle at them from `~/.gradle/gradle.properties`, using properties like `DESK_STORE_FILE`, `DESK_STORE_PASSWORD`, `DESK_KEY_ALIAS` and `DESK_KEY_PASSWORD`.
-- Back the key up. If it's lost, future releases can't update the installed app; you'd have to uninstall and reinstall, and local data would be lost unless it's synced.
-
-**The alternative** is to uninstall the wrapper once (`adb uninstall com.ofirpaz.digestdesk`) and sign with a new key.
+The old wrapper app's key (`com.ofirpaz.digestdesk`) is no longer used: the app id is now `app.digestdesk`.

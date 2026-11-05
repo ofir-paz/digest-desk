@@ -1,21 +1,31 @@
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
 }
 
-// Release signing comes from ~/.gradle/gradle.properties, never from the repo. If the properties
-// are missing the release build is produced unsigned, which is fine for checking that it compiles.
-val keystorePath: String? = providers.gradleProperty("DESK_STORE_FILE").orNull
+// Release signing never comes from the repo. Either ~/.gradle/gradle.properties names the keystore
+// (DESK_STORE_FILE, DESK_STORE_PASSWORD, DESK_KEY_ALIAS, DESK_KEY_PASSWORD), or, in a cloud session, the
+// environment holds it as DESK_KEYSTORE_B64 (the .p12 in base64) and DESK_STORE_PASSWORD. Without either the
+// release build is unsigned, which is fine for checking that it compiles.
+fun signingValue(name: String): String? = providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull
+val keystorePath: String? = signingValue("DESK_STORE_FILE") ?: providers.environmentVariable("DESK_KEYSTORE_B64").orNull?.let { b64 ->
+    val f = layout.buildDirectory.file("signing/release.p12").get().asFile
+    f.parentFile.mkdirs()
+    f.writeBytes(Base64.getDecoder().decode(b64.trim()))
+    f.path
+}
 
 android {
-    namespace = "com.ofirpaz.digestdesk"
+    namespace = "app.digestdesk"
 
     defaultConfig {
-        applicationId = "com.ofirpaz.digestdesk"
-        // The old wrapper app was versionCode 1. Anything 2 or higher installs over it.
-        versionCode = 3
-        versionName = "0.9.0"
+        applicationId = "app.digestdesk"
+        // A neutral id (no person's name), fixed for good once published.
+        versionCode = 4
+        versionName = "1.0.0"
         manifestPlaceholders["appLabel"] = "Digest Desk"
         // The public client ID of the app's GitHub OAuth app (device flow). Not a secret. Empty: sign-in by token instead.
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"${providers.gradleProperty("DESK_GITHUB_CLIENT_ID").orElse("").get()}\"")
@@ -25,9 +35,9 @@ android {
         if (keystorePath != null) {
             create("release") {
                 storeFile = file(keystorePath)
-                storePassword = providers.gradleProperty("DESK_STORE_PASSWORD").get()
-                keyAlias = providers.gradleProperty("DESK_KEY_ALIAS").get()
-                keyPassword = providers.gradleProperty("DESK_KEY_PASSWORD").get()
+                storePassword = signingValue("DESK_STORE_PASSWORD")
+                keyAlias = signingValue("DESK_KEY_ALIAS") ?: "desk"
+                keyPassword = signingValue("DESK_KEY_PASSWORD") ?: storePassword
             }
         }
     }

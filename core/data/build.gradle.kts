@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.ofirpaz.digestdesk.core.data"
+    namespace = "app.digestdesk.core.data"
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
