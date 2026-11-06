@@ -5,6 +5,10 @@ repository. The reader reads it in the **Digest Desk** Android app, which syncs 
 questions while producing an edition; make reasonable choices. Never send email: the app is the only way the
 digest is delivered.
 
+**Work quietly.** Nobody reads this session while it runs; every word you write here is spent for nothing. Don't
+narrate progress, plans or findings between steps, and don't explain your choices. Use tools without commentary.
+When done, reply with one line only, for example `spotlight-1 pushed` or `skipped: slot 2026-11-09 is skipped`.
+
 There are two kinds of edition:
 
 - **Issue** (`issue-<N>`): the full weekly edition. Two deep dives, one or two quick takes, "Also major", "On the
