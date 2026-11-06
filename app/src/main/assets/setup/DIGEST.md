@@ -102,6 +102,16 @@ Sources: alphaXiv and Hugging Face trending papers, frontier-lab blogs, conferen
 people will still reference it months from now. A landmark is always covered (deep dive, quick take, or "Also
 major"), unless the log shows it already was.
 
+**Spend tokens on writing, not on reading search results.** Search pages and paper lists are long, and most of
+what they hold is dropped. If you have a tool to start sub-agents (for example `Agent` with `model: "sonnet"`), give
+the sweep (Step 3) and the candidate search (Step 4) to one or two sub-agents on a cheaper model, each with a clear
+brief: the period, the subjects and their weights, the topics in the log to avoid, and what to return. Ask for a
+short list only: per candidate the title, link, arXiv id, date, field, a two-line summary, and why it matters, at
+most 12 candidates, no other text. A Spotlight needs at most one such sub-agent; skip it when a request already
+names the paper. Then you choose, read only the chosen papers in full (abstracts are enough for quick takes and
+"Also major"), check the facts, and write. Without such a tool, do the same steps yourself, reading abstracts
+before full texts.
+
 ## Step 4: choosing papers
 
 Requests come first: a "now" request's focus, then "next" wishes that fit. Then the weights: treat `level` as
