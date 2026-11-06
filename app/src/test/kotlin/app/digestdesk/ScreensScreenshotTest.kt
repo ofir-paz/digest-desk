@@ -103,6 +103,12 @@ class ScreensScreenshotTest {
         )
     }
 
+    @Test fun slotSheet() = shot("slot-sheet", ThemeMode.Dark) {
+        val usual = java.time.LocalDateTime.of(2026, 11, 9, 7, 46)
+        val slot = Slot("2026-11-09", "spotlight", usual.atZone(java.time.ZoneId.of("Asia/Jerusalem")), SlotState.Scheduled, null, usual)
+        SlotSheetBody(slot, usual, listOf("3 hours later" to usual.plusHours(3), "That evening" to usual.withHour(19), "The next morning" to usual.plusDays(1), "Two days later" to usual.plusDays(2)), {}, {}, {})
+    }
+
     @Test fun schedulePaused() = shot("schedule-paused", ThemeMode.Sepia) {
         ScheduleContent(ScheduleState(control = ScheduleControl(pausedUntil = "2026-11-20")), fireConfigured = true, now = now, vm = actions, onOpenEdition = {})
     }

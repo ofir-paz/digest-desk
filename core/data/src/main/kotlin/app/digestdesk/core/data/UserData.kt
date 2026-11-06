@@ -7,6 +7,7 @@ import app.digestdesk.core.data.db.RepoFileEntity
 import app.digestdesk.core.model.PaperJson
 import app.digestdesk.core.model.PaperKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -274,8 +275,12 @@ public class UserData internal constructor(
 
     // ---- Schedule and requests ----
 
-    public fun observeTask(): Flow<TaskInfo> = repo.observe("status/task.json").map { r ->
-        val o = obj(r?.content) ?: return@map TaskInfo.DEFAULT
+    /**
+     * The digest's schedule. Until the digest has written `status/task.json` (a new setup, before its first run),
+     * it is the schedule the reader chose in their profile.
+     */
+    public fun observeTask(): Flow<TaskInfo> = combine(repo.observe("status/task.json"), repo.observe(PROFILE)) { r, profile ->
+        val o = obj(r?.content) ?: return@combine obj(profile?.content)?.let(::profileFrom)?.schedule?.let(::taskFromSchedule) ?: TaskInfo.DEFAULT
         val slots = (o["slots"] as? JsonArray)?.mapNotNull { s ->
             val so = s as? JsonObject ?: return@mapNotNull null
             TaskSlot(so.int("weekday") ?: return@mapNotNull null, so.str("time") ?: "07:46", so.str("kind") ?: "issue")
@@ -486,3 +491,10 @@ internal fun profileScheduleFrom(o: JsonObject?): DigestSchedule? {
 
 /** The schedule as it appears in user/profile.json. */
 public fun profileScheduleJson(s: DigestSchedule): JsonObject = scheduleJson(s)
+
+/** What a digest set up with [s] will run: an Issue or a Spotlight on each chosen day (an Issue wins a shared day). */
+internal fun taskFromSchedule(s: DigestSchedule): TaskInfo {
+    val issues = s.issueDays.map { TaskSlot(it, s.time, "issue") }
+    val spotlights = s.spotlightDays.filter { it !in s.issueDays }.map { TaskSlot(it, s.time, "spotlight") }
+    return TaskInfo((issues + spotlights).sortedBy { it.weekday }, enabled = true, arrivalMinutes = 15 to 25, tz = s.tz)
+}

@@ -1,6 +1,17 @@
 package app.digestdesk
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -91,12 +101,11 @@ fun ScheduleContent(s: ScheduleState, fireConfigured: Boolean, now: ZonedDateTim
     val slots = Slots.upcoming(s.task, s.control, now, 4, writing?.slot)
     var acting by remember { mutableStateOf<Slot?>(null) }
     var pausing by remember { mutableStateOf(false) }
-    var getNow by rememberSaveable { mutableStateOf(false) }
     var wish by rememberSaveable { mutableStateOf("") }
     val paused = s.control.pausedUntil?.takeIf { it > now.toLocalDate().toString() }
 
     Box(modifier.fillMaxSize()) {
-        DeskList(title = "Schedule", subtitle = "Spotlight on Mondays, Issue on Thursdays · Israel time", bottomPadding = 96) {
+        DeskList(title = "Schedule", subtitle = scheduleLine(s.task), bottomPadding = 24) {
             if (writing != null) {
                 item(key = "writing") {
                     DeskCard(highlight = true) {
@@ -120,6 +129,8 @@ fun ScheduleContent(s: ScheduleState, fireConfigured: Boolean, now: ZonedDateTim
                     }
                 }
             }
+            item(key = "now-label") { SectionLabel("Want one now?") }
+            item(key = "now") { GetNowCard(onGo = { f, t -> vm.requestNow(f, "me", t) }) }
             item(key = "next-label") { SectionLabel("Coming up") }
             items(slots, key = { it.date + it.kind }) { slot ->
                 SlotRow(slot) { acting = slot }
@@ -147,12 +158,6 @@ fun ScheduleContent(s: ScheduleState, fireConfigured: Boolean, now: ZonedDateTim
             }
             items(s.requests.filter { it.type == "next" }.take(10), key = { "w-" + it.id }) { r -> RequestRow(r, onOpenEdition, onCancel = { vm.cancel(r.id) }) }
         }
-        ExtendedFloatingActionButton(
-            onClick = { getNow = true },
-            text = { Text("Get it now") },
-            icon = { Icon(Icons.Default.Send, contentDescription = null) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
     }
 
     acting?.let { slot ->
@@ -161,7 +166,6 @@ fun ScheduleContent(s: ScheduleState, fireConfigured: Boolean, now: ZonedDateTim
             onDelay = { vm.delay(slot.date, it); acting = null })
     }
     if (pausing) PauseDialog(now.toLocalDate(), onDismiss = { pausing = false }) { vm.pause(it); pausing = false }
-    if (getNow) GetNowSheet(fireConfigured, onDismiss = { getNow = false }) { f, a, t -> vm.requestNow(f, a, t); getNow = false }
 }
 
 private fun prettyId(id: String): String = id.split('-').let { if (it.size == 2) "${it[0].replaceFirstChar(Char::uppercase)} #${it[1]}" else id }
@@ -201,38 +205,50 @@ private fun SlotSheet(slot: Slot, all: List<Slot>, now: ZonedDateTime, onDismiss
     fun ok(t: LocalDateTime) = t.isAfter(now.toLocalDateTime().plusMinutes(15)) && (next == null || t.isBefore(next.minusHours(1)))
     val options = listOf(
         "3 hours later" to usual.plusHours(3),
-        "That evening, 19:46" to usual.toLocalDate().atTime(19, 46),
+        "That evening" to usual.toLocalDate().atTime(19, 46),
         "The next morning" to usual.plusDays(1),
         "Two days later" to usual.plusDays(2),
     ).filter { ok(it.second) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text(
-                "${if (slot.kind == "spotlight") "Spotlight" else "Issue"} · ${LocalDate.parse(slot.date).format(dayFormat)}",
-                style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-            val item = @Composable { text: String, onClick: () -> Unit ->
-                ListItem(headlineContent = { Text(text) }, modifier = Modifier.clickable(onClick = onClick), colors = ListItemDefaults.colors(containerColor = Color.Transparent))
-            }
-            if (slot.state == SlotState.Skipped) item("Don't skip") { onSkip(false) } else item("Skip this one") { onSkip(true) }
-            if (slot.delayedTo != null) item("Back to the usual time") { onDelay(null) }
-            Text("DELAY", style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            options.forEach { (label, t) -> item("$label · ${t.format(dayFormat)} ${t.format(timeFormat)}") { onDelay(t.toString().take(16)) } }
-            item("Pick a time…") { custom = true }
-            if (options.isEmpty()) Muted("No delay fits before the next edition.", Modifier.padding(horizontal = 24.dp))
-        }
+        SlotSheetBody(slot, usual, options, onSkip, onDelay) { custom = true }
     }
     if (custom) {
+        CustomDelay(usual, ::ok, onDismiss = { custom = false }, onDelay = { custom = false; onDelay(it) })
+    }
+}
+
+@Composable
+internal fun SlotSheetBody(slot: Slot, usual: LocalDateTime, options: List<Pair<String, LocalDateTime>>, onSkip: (Boolean) -> Unit, onDelay: (String?) -> Unit, onCustom: () -> Unit) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (slot.kind == "spotlight") "Spotlight" else "Issue", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.onSurface)
+                Muted("Due ${usual.format(dayFormat)} at ${usual.format(timeFormat)}" + (slot.delayedTo?.let { " · moved to ${LocalDateTime.parse(it).format(dayFormat)} ${LocalDateTime.parse(it).format(timeFormat)}" } ?: ""))
+            }
+            val skipped = slot.state == SlotState.Skipped
+            SheetRow(if (skipped) "Don't skip it" else "Skip this one", if (skipped) "It comes at its usual time" else "No edition this time", null) { onSkip(!skipped) }
+            if (slot.delayedTo != null) SheetRow("Back to the usual time", "${usual.format(dayFormat)}", usual.format(timeFormat)) { onDelay(null) }
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Text("Move it to", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+            options.forEach { (label, t) -> SheetRow(label, t.format(dayFormat), t.format(timeFormat)) { onDelay(t.toString().take(16)) } }
+            SheetRow("Another time…", "Pick a day and time", null, onCustom)
+            if (options.isEmpty()) Muted("No quick option fits before the next edition.", Modifier.padding(horizontal = 24.dp))
+        }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomDelay(usual: LocalDateTime, ok: (LocalDateTime) -> Boolean, onDismiss: () -> Unit, onDelay: (String) -> Unit) {
+    run {
         val time = rememberTimePickerState(initialHour = usual.hour, initialMinute = usual.minute, is24Hour = true)
         var dayOffset by remember { mutableStateOf(0) }
         AlertDialog(
-            onDismissRequest = { custom = false },
-            title = { Text("Delay to") },
+            onDismissRequest = onDismiss,
+            title = { Text("Move it to") },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     SingleChoiceSegmentedButtonRow {
-                        listOf("Same day", "+1 day", "+2 days").forEachIndexed { i, l ->
+                        listOf("That day", "Next day", "Day after").forEachIndexed { i, l ->
                             SegmentedButton(selected = dayOffset == i, onClick = { dayOffset = i }, shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
                         }
                     }
@@ -241,9 +257,9 @@ private fun SlotSheet(slot: Slot, all: List<Slot>, now: ZonedDateTime, onDismiss
             },
             confirmButton = {
                 val t = usual.toLocalDate().plusDays(dayOffset.toLong()).atTime(time.hour, time.minute)
-                TextButton(onClick = { custom = false; onDelay(t.toString().take(16)) }, enabled = ok(t)) { Text(if (ok(t)) "Delay" else "Too close") }
+                TextButton(onClick = { onDelay(t.toString().take(16)) }, enabled = ok(t)) { Text(if (ok(t)) "Move" else "Too close") }
             },
-            dismissButton = { TextButton(onClick = { custom = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         )
     }
 }
@@ -270,33 +286,75 @@ private fun PauseDialog(today: LocalDate, onDismiss: () -> Unit, onPause: (Strin
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** One row of the slot sheet: what it does on the left, the new time large on the right. */
 @Composable
-private fun GetNowSheet(canStart: Boolean, onDismiss: () -> Unit, onGo: (format: String, audience: String, text: String) -> Unit) {
+private fun SheetRow(title: String, detail: String, time: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Muted(detail)
+        }
+        if (time != null) Text(time, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** "Want one now?": pick a Spotlight or an Issue, optionally say what it should be about, and send. */
+@Composable
+private fun GetNowCard(onGo: (format: String, text: String) -> Unit) {
     var format by rememberSaveable { mutableStateOf("spotlight") }
-    var audience by rememberSaveable { mutableStateOf("me") }
     var text by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Get an edition now", style = MaterialTheme.typography.titleLarge)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("spotlight" to "Spotlight", "issue" to "Issue").forEachIndexed { i, (k, l) ->
-                    SegmentedButton(selected = format == k, onClick = { format = k }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) }
-                }
+    var sent by rememberSaveable { mutableStateOf(false) }
+    DeskCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KindChoice("Spotlight", "One paper, in depth\n5–10 min", format == "spotlight", Modifier.weight(1f)) { format = "spotlight"; sent = false }
+                KindChoice("Issue", "Several papers\n10–20 min", format == "issue", Modifier.weight(1f)) { format = "issue"; sent = false }
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("me" to "Just me", "all" to "Me + friends").forEachIndexed { i, (k, l) ->
-                    SegmentedButton(selected = audience == k, onClick = { audience = k }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) }
-                }
-            }
-            OutlinedTextField(value = text, onValueChange = { text = it.take(1_000) }, label = { Text("Focus (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-            Muted(
-                if (canStart) "It starts right away and usually lands in 15 to 25 minutes."
-                else "It goes out with the next digest run. To start runs from here, add the task's API trigger in Settings.",
+            OutlinedTextField(
+                value = text, onValueChange = { text = it.take(1_000); sent = false }, modifier = Modifier.fillMaxWidth(), minLines = 2,
+                label = { Text("Anything specific? (optional)") },
+                placeholder = { Text("For example: the newest work on in-context learning theory") },
             )
-            Button(onClick = { onGo(format, audience, text) }, modifier = Modifier.fillMaxWidth()) { Text(if (canStart) "Start" else "Request") }
+            if (sent) Muted("Asked for. It usually arrives in 15 to 25 minutes; it shows under Your requests.")
+            Button(onClick = { onGo(format, text.trim()); sent = true; text = "" }, enabled = !sent, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (format == "issue") "Write an Issue now" else "Write a Spotlight now")
+            }
         }
     }
+}
+
+@Composable
+private fun KindChoice(title: String, detail: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(14.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.primary else c.outlineVariant, RoundedCornerShape(14.dp))
+            .background(if (selected) c.primary.copy(alpha = 0.10f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = if (selected) c.primary else c.onSurface)
+        Muted(detail)
+    }
+}
+
+/** "Spotlight Mon · Issue Thu · 08:00, Israel time", from the digest's own schedule. */
+private fun scheduleLine(task: app.digestdesk.core.data.TaskInfo): String {
+    if (task.slots.isEmpty()) return "Nothing on a schedule: editions come when you ask"
+    val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    fun days(kind: String) = task.slots.filter { it.kind == kind }.map { names[(it.weekday - 1).coerceIn(0, 6)] }
+    val parts = listOfNotNull(
+        days("spotlight").takeIf { it.isNotEmpty() }?.let { "Spotlight " + it.joinToString(", ") },
+        days("issue").takeIf { it.isNotEmpty() }?.let { "Issue " + it.joinToString(", ") },
+    )
+    val time = task.slots.map { it.time }.distinct().singleOrNull()?.let { " · $it" }.orEmpty()
+    val zone = if (task.zone.normalized() == ZoneOffset.UTC) "UTC" else task.zone.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH).removeSuffix(" Time")
+    return parts.joinToString(" · ") + time + ", $zone time"
 }
 
 @Composable
