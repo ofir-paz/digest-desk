@@ -85,6 +85,34 @@ class ScreensScreenshotTest {
 
     @Test fun quizzes() = shot("quizzes") { QuizzesContent(quizzes, {}) }
 
+    private fun doneQuiz(n: Int, date: String) = QuizRow(
+        QuizEdition(EditionRef("spotlight-$n", "spotlight", n, date), "Placeholder spotlight number $n", "s$n", "mcq", 3),
+        QuizState("s$n", "mcq", answered = 3, score = n % 4, total = 3, done = true), null,
+    )
+
+    @Test fun quizzesByMonth() = shot("quizzes-months") {
+        QuizzesContent(quizzes.take(1) + listOf(doneQuiz(8, "2026-11-05"), doneQuiz(7, "2026-10-29"), doneQuiz(6, "2026-10-19"), doneQuiz(5, "2026-09-28"), doneQuiz(4, "2026-09-14")), {})
+    }
+
+    @Test fun monthsOfQuizzesNewestFirst() {
+        val months = quizMonths(listOf(doneQuiz(4, "2026-09-14"), doneQuiz(8, "2026-11-05"), doneQuiz(6, "2026-10-19")))
+        org.junit.Assert.assertEquals(listOf("2026-11", "2026-10", "2026-09"), months.map { it.first })
+    }
+
+    @Test fun savedForAGeneralDigest() = shot("saved-general") {
+        androidx.compose.runtime.CompositionLocalProvider(LocalNouns provides Nouns.Articles) { ProfileSummary(generalProfile) }
+    }
+
+    private val generalProfile = app.digestdesk.core.data.Profile(
+        title = "Morning Brief", focus = "general", quiz = false,
+        about = "A teacher who loves birds and follows local and world politics.",
+        interests = listOf(
+            app.digestdesk.core.data.Interest("Birds & nature", 5.0, "migration, conservation"),
+            app.digestdesk.core.data.Interest("World news", 3.5),
+            app.digestdesk.core.data.Interest("Local politics", 3.0),
+        ),
+    )
+
     private val actions = ScheduleActions({ _, _ -> }, { _, _ -> }, {}, { _, _, _ -> }, {}, {})
     private val now = ZonedDateTime.of(2026, 11, 1, 12, 0, 0, 0, java.time.ZoneId.of("Asia/Jerusalem"))
 

@@ -88,7 +88,7 @@ Because every file has exactly one writer, a push only ever needs a rebase onto 
 | `rt` | The masthead's two reading times: the visible layer, and with every "Go deeper" open. Parse the minutes if you need numbers. |
 | `file` | The HTML file, relative to this folder. Always `"edition.html"`. |
 | `papers[].role` | `"deep"`, `"quick"` or `"spotlight"`. |
-| `papers[].slot` | `"FRESH"`, `"ACCEPTED"` or `"FOUNDATIONAL"`. |
+| `papers[].slot` | `"FRESH"`, `"ACCEPTED"` or `"FOUNDATIONAL"`; for a general digest (v1.4) `"FRESH"`, `"ANALYSIS"` or `"BACKGROUND"`. `papers[]` then lists articles: `authors` the authors or the outlet, `lab` the outlet, `arxiv` empty. |
 | `papers[].arxiv` | The bare arXiv ID, or `""`. |
 | `papers[].authors` | **Last names only**, comma-separated. |
 | `quiz` | `{id, type: "mcq" or "open", count, challenge?}`, or `null` for an edition without a quiz. Issues #1–#5 are `"open"`; Spotlight #1 onward are `"mcq"`. |
@@ -397,6 +397,10 @@ The reader's profile and topic weights, edited in the app under Settings → Pro
 - `about`, `research`, `knows` and `wants` replace the task's "Who Ofir is" section. They are personal: never put them in the friends' copy.
 - If the file is missing, the task keeps using its built-in profile and weights.
 - `schedule` (added in v1.2, optional): `{"tz": "Asia/Jerusalem", "issue": {"weekday": 4, "time": "07:46"}, "spotlight": {"weekday": 1, "time": "07:46"}}`. ISO weekdays; either slot may be `null` (off). It is what the person chose at setup; the scheduled task's own schedule is set from it. Since v1.3 it also has `issueDays` and `spotlightDays`: every chosen weekday for each kind (either may be empty), all at the same start time; `issue` and `spotlight` are then the first of each, kept for older readers.
+- Since v1.4, optional and left out while unset: `title` (the digest's name, on every masthead; default "ML Paper
+  Digest"), `focus` (`"papers"`, the default: research papers; or `"general"`: articles, news, blogs, anything the
+  subjects call for), `sources` (free text: sources liked and avoided), `style` (free text: depth, math, length,
+  tone) and `quiz` (`false` for editions without a quiz). The app fills them from an interview in Claude.
 - Read it at the start of every run (with the schedule and requests).
 
 ### Digests set up from the app (added in v1.2)
@@ -440,3 +444,4 @@ trigger (05) still works for digests that have one.
 - **v1.2** (2026-11-04): digests set up from the app: `DIGEST.md` and `README.md` written by the app at setup, `status/log.md` kept by the task, `schedule` in `user/profile.json`, and `digest-now` issues to start a run. Nothing changes for a task that doesn't use them.
 - **v1.1** (2026-11-03): add `user/profile.json` (app-owned): the reader's profile and 1–5 topic weights. The task reads it each run and uses it in place of its built-in "Who Ofir is" section and Step 3 ratings; it falls back to those when the file is missing.
 - **v1.3** (2026-11-05): `issueDays` and `spotlightDays` in the profile's `schedule`, so a reader can have several Issue or Spotlight days, or none of one kind. Additive: `issue` and `spotlight` stay.
+- **v1.4** (2026-11-08): general digests. Optional `title`, `focus`, `sources`, `style` and `quiz` in `user/profile.json`; with `focus: "general"` the items in `papers[]` are articles, tagged FRESH, ANALYSIS or BACKGROUND, and `quiz` may be `null` when the reader wants none. Additive: a profile without these fields is an ML Paper Digest with a quiz, as before. The app now connects with a fine-grained key limited to the one repository (contents and issues), instead of signing in with access to every repository.

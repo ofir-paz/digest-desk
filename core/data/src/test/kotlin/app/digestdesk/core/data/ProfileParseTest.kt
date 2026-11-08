@@ -35,4 +35,28 @@ class ProfileParseTest {
         assertEquals(listOf(4), old?.issueDays)
         assertEquals(listOf(1), old?.spotlightDays)
     }
+
+    @Test
+    fun readsAGeneralProfileFromAClaudeReply() {
+        val reply = """Here's your profile:
+```json
+{"title": "Morning Brief", "focus": "general", "about": "I'm a teacher who loves birds.", "research": "",
+ "knows": "Local politics", "wants": "Stay current", "sources": "BBC, Audubon; avoid tabloids", "style": "Short, no jargon",
+ "quiz": false, "interests": [{"topic": "Birds & nature", "level": 5, "detail": "migration, conservation"}, {"topic": "World news", "level": 3.5, "detail": ""}]}
+```"""
+        val p = parseProfile(reply)!!
+        assertEquals("Morning Brief", p.title)
+        assertEquals(false, p.papers)
+        assertEquals(false, p.quiz)
+        assertEquals("BBC, Audubon; avoid tabloids", p.sources)
+        assertEquals(2, p.interests.size)
+    }
+
+    @Test
+    fun anOlderProfileIsAPaperDigestWithAQuiz() {
+        val p = parseProfile(file)!!
+        assertEquals(true, p.papers)
+        assertEquals(true, p.quiz)
+        assertEquals("", p.title)
+    }
 }

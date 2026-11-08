@@ -310,8 +310,8 @@ private fun GetNowCard(onGo: (format: String, text: String) -> Unit) {
     DeskCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                KindChoice("Spotlight", "One paper, in depth\n5–10 min", format == "spotlight", Modifier.weight(1f)) { format = "spotlight"; sent = false }
-                KindChoice("Issue", "Several papers\n10–20 min", format == "issue", Modifier.weight(1f)) { format = "issue"; sent = false }
+                KindChoice("Spotlight", "One ${LocalNouns.current.one}, in depth\n5–10 min", format == "spotlight", Modifier.weight(1f)) { format = "spotlight"; sent = false }
+                KindChoice("Issue", "Several ${LocalNouns.current.many}\n10–20 min", format == "issue", Modifier.weight(1f)) { format = "issue"; sent = false }
             }
             OutlinedTextField(
                 value = text, onValueChange = { text = it.take(1_000); sent = false }, modifier = Modifier.fillMaxWidth(), minLines = 2,

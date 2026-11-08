@@ -10,6 +10,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import app.digestdesk.core.designsystem.MonthHeader
+import app.digestdesk.core.model.LibraryGrouping
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -44,6 +49,8 @@ fun QuizzesContent(rows: List<QuizRow>, onOpenQuiz: (editionId: String) -> Unit,
         else -> "${open.size} open · ${scored.sumOf { it.first }} of ${scored.sumOf { it.second }} points so far"
     }
 
+    var toggled by rememberSaveable { mutableStateOf(setOf<String>()) }
+
     DeskList(title = "Quizzes", subtitle = subtitle, modifier = modifier) {
         if (rows.isEmpty()) {
             item(key = "empty") {
@@ -59,7 +66,16 @@ fun QuizzesContent(rows: List<QuizRow>, onOpenQuiz: (editionId: String) -> Unit,
         }
         if (done.isNotEmpty()) {
             item(key = "done-label") { SectionLabel("History") }
-            items(done, key = { "d-" + it.edition.quizId }) { QuizCard(it, highlight = false) { onOpenQuiz(it.edition.edition.id) } }
+            // By month, like the library: the two newest months open, older ones folded into one line each.
+            quizMonths(done).forEachIndexed { index, (key, list) ->
+                val open = key in toggled != (index < 2)
+                item(key = "m-$key") {
+                    MonthHeader(LibraryGrouping.monthTitle(key), if (list.size == 1) "1 quiz" else "${list.size} quizzes", open, collapsible = true) {
+                        toggled = if (key in toggled) toggled - key else toggled + key
+                    }
+                }
+                if (open) items(list, key = { "d-" + it.edition.quizId }) { QuizCard(it, highlight = false) { onOpenQuiz(it.edition.edition.id) } }
+            }
         }
         if (weak.isNotEmpty()) {
             item(key = "weak-label") { SectionLabel("Worth another look") }
@@ -79,6 +95,10 @@ fun QuizzesContent(rows: List<QuizRow>, onOpenQuiz: (editionId: String) -> Unit,
         }
     }
 }
+
+/** Quizzes grouped by the month of their edition, newest first. */
+internal fun quizMonths(rows: List<QuizRow>): List<Pair<String, List<QuizRow>>> =
+    rows.sortedByDescending { it.edition.edition.date }.groupBy { it.edition.edition.date.take(7) }.toList()
 
 @Composable
 private fun QuizCard(row: QuizRow, highlight: Boolean, onClick: () -> Unit) {

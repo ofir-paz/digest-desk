@@ -48,8 +48,12 @@ class MainActivity : ComponentActivity() {
         val app = application as DigestDeskApp
         setContent {
             val theme by app.theme.collectAsStateWithLifecycle()
+            val profile by desk.profile.collectAsStateWithLifecycle()
             DeskTheme(mode = theme) {
-                AppRoot(app = app, library = library, desk = desk, sidebarShortcut = sidebarShortcut, openRequests = openRequests)
+                // Research digests call their items papers; any other digest, articles.
+                androidx.compose.runtime.CompositionLocalProvider(LocalNouns provides Nouns.of(profile)) {
+                    AppRoot(app = app, library = library, desk = desk, sidebarShortcut = sidebarShortcut, openRequests = openRequests)
+                }
             }
         }
     }

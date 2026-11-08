@@ -75,7 +75,26 @@ public data class Profile(
     /** When the digest runs. Null means the digest's own default (Spotlight Monday, Issue Thursday, 07:46). */
     val schedule: DigestSchedule? = null,
     val updatedAt: String? = null,
-)
+    /** The digest's name, on every edition. Blank means "ML Paper Digest". */
+    val title: String = "",
+    /** [FOCUS_PAPERS] (research papers, the default) or [FOCUS_GENERAL] (articles, news, blogs: anything). */
+    val focus: String = "",
+    /** Sources the reader likes, and ones to avoid. */
+    val sources: String = "",
+    /** How to write: depth, math, length, tone. */
+    val style: String = "",
+    /** False when the reader wants editions without a quiz. */
+    val quiz: Boolean = true,
+) {
+    /** True for a digest of research papers (the default); false for articles, news and the like. */
+    public val papers: Boolean get() = focus != FOCUS_GENERAL
+
+    public companion object {
+        public const val FOCUS_PAPERS: String = "papers"
+        public const val FOCUS_GENERAL: String = "general"
+        public const val DEFAULT_TITLE: String = "ML Paper Digest"
+    }
+}
 
 /** One kind of edition on one weekday (ISO, 1 = Monday) at a local time "HH:MM". */
 public data class EditionSlot(val weekday: Int, val time: String)
@@ -372,8 +391,14 @@ public class UserData internal constructor(
                 ))
             }),
             "schedule" to p.schedule?.let { scheduleJson(it) },
+            // Added in contract v1.4; left out while unset, so older profiles read exactly as before.
+            "title" to p.title.trim().take(80).ifEmpty { null },
+            "focus" to p.focus.takeIf { it == Profile.FOCUS_PAPERS || it == Profile.FOCUS_GENERAL },
+            "sources" to p.sources.take(2_000).ifBlank { null },
+            "style" to p.style.take(2_000).ifBlank { null },
+            "quiz" to p.quiz.takeIf { !it },
             "updatedAt" to now(),
-        )))
+        )).let { o -> JsonObject(o.filter { (k, v) -> v !is JsonNull || k !in OPTIONAL_PROFILE_FIELDS }) })
     }
 
     // ---- Reading positions (called by EditionRepository) ----
@@ -405,6 +430,7 @@ public class UserData internal constructor(
     internal companion object {
         const val SCHEDULE = "user/control/schedule.json"
         const val PROFILE = "user/profile.json"
+        val OPTIONAL_PROFILE_FIELDS = setOf("title", "focus", "sources", "style", "quiz")
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         val pretty = Json { prettyPrint = true; prettyPrintIndent = "  " }
 
@@ -460,6 +486,11 @@ internal fun profileFrom(o: JsonObject): Profile {
         }.orEmpty().distinctBy { it.topic.lowercase() },
         schedule = profileScheduleFrom(o["schedule"] as? JsonObject),
         updatedAt = (o["updatedAt"] as? JsonPrimitive)?.content,
+        title = str("title").trim().take(80),
+        focus = str("focus").trim().lowercase().takeIf { it == Profile.FOCUS_PAPERS || it == Profile.FOCUS_GENERAL }.orEmpty(),
+        sources = str("sources"),
+        style = str("style"),
+        quiz = (o["quiz"] as? JsonPrimitive)?.booleanOrNull ?: true,
     )
 }
 

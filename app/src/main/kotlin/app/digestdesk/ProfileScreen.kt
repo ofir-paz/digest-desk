@@ -23,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,7 +84,7 @@ fun ProfileScreen(vm: DeskViewModel, onBack: () -> Unit, modifier: Modifier = Mo
             null
         }
         val imported = text?.let(::parseProfile)
-        if (imported != null) draft = imported.copy(updatedAt = draft.updatedAt)
+        if (imported != null) draft = imported.copy(updatedAt = draft.updatedAt, schedule = imported.schedule ?: draft.schedule)
         else android.widget.Toast.makeText(context, "That file isn't a profile", android.widget.Toast.LENGTH_SHORT).show()
     }
     ProfileContent(
@@ -111,15 +113,43 @@ fun ProfileContent(p: Profile, onChange: (Profile) -> Unit, onBack: () -> Unit, 
         actions = { IconButton(onClick = onBack, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings") } },
     ) {
         item(key = "intro") {
-            Muted("Private: kept on this phone, encrypted, and in your private data repo, where only your digest reads it. Rate how much you want of each subject; the digest picks papers by these weights, and never skips landmark results.")
+            Muted("Private: kept on this phone, encrypted, and in your private data repo, where only your digest reads it. Rate how much you want of each subject; the digest picks by these weights, and never skips the big news.")
         }
         item(key = "import") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Muted("Easiest: let Claude interview you, then paste the profile it gives you. It starts from what's here.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpenFile) { Text("Open a file") }
-                    OutlinedButton(onClick = { importing = true }) { Text("Paste") }
+                    Button(onClick = { openInterview(context, p.takeIf { it.updatedAt != null }) }) { Text("Update with Claude") }
+                    OutlinedButton(onClick = {
+                        val clip = clipboardText(context).orEmpty()
+                        val parsed = parseProfile(clip)
+                        if (parsed != null) onChange(parsed.copy(updatedAt = p.updatedAt, schedule = parsed.schedule ?: p.schedule)) else importing = true
+                    }) { Text("Paste") }
                 }
-                TextButton(onClick = { copyText(context, "Request for Claude", ASK_CLAUDE) }) { Text("Copy a request to get yours from Claude") }
+                TextButton(onClick = onOpenFile) { Text("Open a profile file") }
+            }
+        }
+
+        item(key = "digest-label") { SectionLabel("Your digest") }
+        item(key = "digest-title") {
+            OutlinedTextField(
+                p.title, { onChange(p.copy(title = it.take(80))) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Name") }, placeholder = { Text(Profile.DEFAULT_TITLE) },
+            )
+        }
+        item(key = "focus") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = p.papers, onClick = { onChange(p.copy(focus = Profile.FOCUS_PAPERS)) }, label = { Text("Research papers") })
+                FilterChip(selected = !p.papers, onClick = { onChange(p.copy(focus = Profile.FOCUS_GENERAL)) }, label = { Text("Articles & news") })
+            }
+        }
+        item(key = "quiz") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("A quiz at the end", style = MaterialTheme.typography.bodyLarge)
+                    Muted("A few questions to check what stuck.")
+                }
+                Switch(checked = p.quiz, onCheckedChange = { onChange(p.copy(quiz = it)) })
             }
         }
 
@@ -145,13 +175,18 @@ fun ProfileContent(p: Profile, onChange: (Profile) -> Unit, onBack: () -> Unit, 
         }
 
         item(key = "about-label") { SectionLabel("About you") }
-        item(key = "about") { Field("Who you are", "Studies, lab, day job, what you're fluent in", p.about) { onChange(p.copy(about = it)) } }
-        item(key = "research") { Field("Your research now", "The questions and methods you're working on", p.research) { onChange(p.copy(research = it)) } }
+        item(key = "about") { Field("Who you are", "Studies, work, background, what you're fluent in", p.about) { onChange(p.copy(about = it)) } }
+        item(key = "research") { Field("What you're working on now", "Projects, research, open questions", p.research) { onChange(p.copy(research = it)) } }
         item(key = "knows") { Field("What you already know well", "So the digest doesn't explain the basics", p.knows) { onChange(p.copy(knows = it)) } }
         item(key = "wants") { Field("What you want from the digest", "Goals, and topics that should win a tie", p.wants) { onChange(p.copy(wants = it)) } }
+        item(key = "sources") { Field("Sources", "Ones you like, and ones to avoid", p.sources) { onChange(p.copy(sources = it)) } }
+        item(key = "style") { Field("How to write", "Depth, math, length, tone", p.style) { onChange(p.copy(style = it)) } }
     }
 
-    if (importing) ImportDialog(onDismiss = { importing = false }) { imported -> onChange(imported.copy(updatedAt = p.updatedAt)); importing = false }
+    if (importing) ImportDialog(onDismiss = { importing = false }) { text ->
+        parseProfile(text)?.let { onChange(it.copy(updatedAt = p.updatedAt, schedule = it.schedule ?: p.schedule)) }
+        importing = false
+    }
 }
 
 @Composable
@@ -194,8 +229,9 @@ private fun Field(label: String, hint: String, value: String, onChange: (String)
     )
 }
 
+/** Pasting a profile by hand. Hands back the text once it reads as a profile. */
 @Composable
-private fun ImportDialog(onDismiss: () -> Unit, onImport: (Profile) -> Unit) {
+internal fun ImportDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     val parsed = remember(text) { parseProfile(text) }
     AlertDialog(
@@ -215,11 +251,7 @@ private fun ImportDialog(onDismiss: () -> Unit, onImport: (Profile) -> Unit) {
                 }
             }
         },
-        confirmButton = { Button(enabled = parsed != null, onClick = { parsed?.let(onImport) }) { Text("Use it") } },
+        confirmButton = { Button(enabled = parsed != null, onClick = { onImport(text) }) { Text("Use it") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-
-/** What to ask the Claude chat that runs your digest, to get your profile in a form the app can read. */
-private const val ASK_CLAUDE = """Please give me my Digest Desk profile as JSON, using what you know about me and the 1–5 topic ratings my digest uses. Exactly this shape, nothing else:
-{"about": "who I am", "research": "my current research", "knows": "what I already know well", "wants": "what I want from the digest, and tiebreaker topics", "interests": [{"topic": "subject", "level": 1-5 (half steps allowed), "detail": "what it covers"}]}"""

@@ -261,7 +261,7 @@ private fun MoreButton(read: Boolean, actions: ReaderActions, withReadAloud: Boo
                 leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, tint = if (read) MaterialTheme.colorScheme.primary else Color.Transparent) },
                 onClick = { open = false; actions.onToggleRead() },
             )
-            DropdownMenuItem(text = { Text("Share papers") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { open = false; actions.onShare() })
+            DropdownMenuItem(text = { Text("Share the links") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { open = false; actions.onShare() })
             extraMenu { open = false }
         }
     }

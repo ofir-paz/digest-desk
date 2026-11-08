@@ -124,6 +124,8 @@ class SyncEngineTest {
         sync.seed(mapOf("DIGEST.md" to "fresh instructions", "README.md" to "hello"))
         assertEquals("an existing DIGEST.md is kept", "adapted by hand", gh.files["DIGEST.md"])
         assertEquals("hello", gh.files["README.md"])
+        sync.seed(mapOf("README.md" to "again"))
+        assertEquals("an existing README is kept", "hello", gh.files["README.md"])
         assertTrue(SyncEngine.NOW_LABEL in gh.labels)
         sync.seed(emptyMap())   // the label already exists: no error
 

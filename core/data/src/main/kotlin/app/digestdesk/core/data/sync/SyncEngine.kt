@@ -100,9 +100,10 @@ public class SyncEngine internal constructor(
      */
     public suspend fun seed(files: Map<String, String>) {
         val api = api() ?: throw SyncException("Not connected", SyncException.Kind.Auth)
-        api.ensureLabel(NOW_LABEL, "1e5a96", "Opened by the Digest Desk app: write an edition now")
-        // Never overwrite instructions someone has already adapted.
-        val fresh = files.filterKeys { it != "DIGEST.md" || !api.exists(it) }
+        // A key without issue access can't add the label; the files still go in.
+        try { api.ensureLabel(NOW_LABEL, "1e5a96", "Opened by the Digest Desk app: write an edition now") } catch (e: SyncException) { if (e.kind != SyncException.Kind.Auth) throw e }
+        // Never overwrite what is already there: instructions someone adapted, or their own README.
+        val fresh = files.filterKeys { !api.exists(it) }
         if (fresh.isNotEmpty()) api.writeFiles(fresh, "app: set up the digest")
     }
 

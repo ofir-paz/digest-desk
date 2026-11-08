@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -33,17 +32,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,186 +53,60 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import app.digestdesk.core.data.DigestSchedule
-import app.digestdesk.core.designsystem.DeskIcons
 import app.digestdesk.core.data.Profile
-import app.digestdesk.core.data.sync.DeviceCode
-import app.digestdesk.core.data.sync.GitHubAccount
-import app.digestdesk.core.data.sync.GitHubSignIn
-import app.digestdesk.core.data.sync.RepoRef
-import app.digestdesk.core.data.sync.SyncException
+import app.digestdesk.core.data.parseProfile
+import app.digestdesk.core.designsystem.DeskIcons
 import app.digestdesk.core.designsystem.DeskTheme
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 const val SETUP_DONE_PREF = "setup.done"
-const val DIGEST_REPO_NAME = "digest-data"
 
-/** Where the GitHub part of the setup is. */
-sealed interface SignInState {
-    data object Idle : SignInState
-    data object Starting : SignInState
-    data class ShowCode(val code: DeviceCode) : SignInState
-    data class Preparing(val what: String) : SignInState
-    data class Done(val repo: RepoRef) : SignInState
-    data class Failed(val message: String) : SignInState
-}
+private enum class Step { Welcome, GitHub, You, Schedule, Claude }
 
-/**
- * The GitHub part of the first-run setup: sign in with a code (no password typed, no token made), then the
- * app makes the private repo and puts the digest's instructions in it.
- */
-class SetupViewModel(private val app: DigestDeskApp) : ViewModel() {
-    private val _signIn = MutableStateFlow<SignInState>(SignInState.Idle)
-    val signIn: StateFlow<SignInState> = _signIn.asStateFlow()
-    private var job: Job? = null
-    private val wake = Channel<Unit>(Channel.CONFLATED)
-    /** The token once GitHub gave it, so a failed repo step can be retried without signing in again. */
-    private var token: String? = null
-
-    /** The app is in front again (back from the browser): check with GitHub now. */
-    fun onResume() { wake.trySend(Unit) }
-
-    val canSignIn: Boolean get() = BuildConfig.GITHUB_CLIENT_ID.isNotBlank()
-
-    fun startSignIn() {
-        job?.cancel()
-        job = viewModelScope.launch {
-            try {
-                val known = token
-                if (known != null) {
-                    prepare(known)
-                    return@launch
-                }
-                _signIn.value = SignInState.Starting
-                val flow = GitHubSignIn(BuildConfig.GITHUB_CLIENT_ID)
-                val code = flow.start()
-                _signIn.value = SignInState.ShowCode(code)
-                val t = flow.awaitToken(code, wake)
-                token = t
-                prepare(t)
-            } catch (e: SyncException) {
-                _signIn.value = SignInState.Failed(e.message ?: "Something went wrong")
-            } catch (_: Exception) {
-                _signIn.value = SignInState.Failed("Something went wrong. Check the connection and try again.")
-            }
-        }
-    }
-
-    /** Makes (or finds) the private repo, connects sync, and writes the digest's instructions into it. */
-    private suspend fun prepare(token: String) {
-        _signIn.value = SignInState.Preparing("Making your private repository…")
-        val (repo, hadDigest) = GitHubAccount(token).ensureRepo(DIGEST_REPO_NAME)
-        val data = app.data.await()
-        _signIn.value = SignInState.Preparing("Connecting…")
-        data.sync.connect(repo.toString(), token)
-        _signIn.value = SignInState.Preparing("Writing your digest's instructions…")
-        val files = mutableMapOf("README.md" to readme(repo))
-        if (!hadDigest) files["DIGEST.md"] = app.assets.open("setup/DIGEST.md").use { it.readBytes().toString(Charsets.UTF_8) }
-        data.sync.seed(files)
-        _signIn.value = SignInState.Done(repo)
-        try { data.sync.sync() } catch (_: Exception) { /* the library shows sync problems */ }
-    }
-
-    fun reset() { job?.cancel(); token = null; _signIn.value = SignInState.Idle }
-
-    suspend fun connectedRepo(): RepoRef? = app.data.await().sync.repoRef()
-
-    private fun readme(repo: RepoRef) = """# My ML Paper Digest
-
-This private repository holds my ML Paper Digest. A scheduled task in my Claude account writes each edition here
-by following [DIGEST.md](DIGEST.md), and the Digest Desk app on my phone reads it.
-
-- `editions/`, `feedback/`, `status/`: written by the digest.
-- `user/`: written by the app (my saved papers, quiz answers, reading place, schedule changes, requests, profile).
-
-Keep it private: it holds my profile and answers. Repository: $repo.
-"""
-}
-
-private enum class Step { Welcome, GitHub, Role, Math, Research, Knows, Interests, Goals, Schedule, Claude }
-
-private val ROLES = listOf("Undergraduate student", "Master's student", "PhD student", "Researcher", "ML engineer", "Data scientist", "Software engineer", "Something else")
-private val MATH = listOf("Intuition first, light math", "Intuition, then the math", "Give me all the math")
-private val KNOWS = listOf(
-    "Linear algebra & probability", "Deep learning basics", "Transformers & attention", "CNNs & vision models", "Reinforcement learning",
-    "Diffusion & generative models", "Optimization", "Statistical learning theory", "NLP", "Signal processing", "Classical ML",
-)
-private val GOALS = listOf("Stay current", "A map of the field: venues, labs, authors", "Keep sharp with quizzes", "Ideas for my research", "Tools for my work")
 private val DAYS = listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
 
 /**
- * First-run setup, one question at a time. Everything is a tap except two optional text boxes; the only
- * things done outside the app are approving GitHub and pasting one message into Claude.
+ * First-run setup in five short screens. The only typing is none at all: GitHub pages open filled in, the
+ * profile comes from an interview in Claude, and the schedule is taps.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onUseToken: () -> Unit) {
-    val setup: SetupViewModel = viewModel(factory = viewModelFactory { initializer { SetupViewModel(app) } })
+fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit) {
+    val connect = connectViewModel(app)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(Step.Welcome) }
-    var roles by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var roleText by rememberSaveable { mutableStateOf("") }
-    var math by rememberSaveable { mutableStateOf(MATH[1]) }
-    var research by rememberSaveable { mutableStateOf("") }
-    var knows by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var knowsText by rememberSaveable { mutableStateOf("") }
-    var goals by rememberSaveable { mutableStateOf(listOf(GOALS[0])) }
-    var goalsText by rememberSaveable { mutableStateOf("") }
-    var interests by remember { mutableStateOf(DEFAULT_INTERESTS) }
+    var importedText by rememberSaveable { mutableStateOf<String?>(null) }
+    val imported = remember(importedText) { importedText?.let(::parseProfile) }
+    var interviewOpened by rememberSaveable { mutableStateOf(false) }
+    var pasteFailed by rememberSaveable { mutableStateOf(false) }
+    var pastingByHand by remember { mutableStateOf(false) }
     var issueDays by rememberSaveable { mutableStateOf(listOf(4)) }
     var spotlightDays by rememberSaveable { mutableStateOf(listOf(1)) }
     var time by rememberSaveable { mutableStateOf(DigestSchedule.DEFAULT_TIME) }
-    var repo by rememberSaveable { mutableStateOf<String?>(null) }
     var claudeAppDone by rememberSaveable { mutableStateOf(false) }
     var taskDone by rememberSaveable { mutableStateOf(false) }
     var firstRequested by rememberSaveable { mutableStateOf(false) }
-    val signIn by setup.signIn.collectAsStateWithLifecycle()
-
-    LaunchedEffect(Unit) { repo = setup.connectedRepo()?.toString() }
-    // Connected another way (the token dialog): pick it up.
     val settings by desk.settings.collectAsStateWithLifecycle()
-    LaunchedEffect(settings.sync?.repo) { settings.sync?.repo?.let { repo = it } }
-    LaunchedEffect(signIn) { (signIn as? SignInState.Done)?.let { repo = it.repo.toString(); step = Step.Role } }
+    val existing by desk.profile.collectAsStateWithLifecycle()
+    val repo = settings.sync?.repo
+    val keyState by connect.state.collectAsStateWithLifecycle()
+    // Connected: on to the next question by itself.
+    LaunchedEffect(keyState) { if (keyState is KeyState.Done && step == Step.GitHub) step = Step.You }
 
     val order = Step.entries
     fun next() { step = order[(order.indexOf(step) + 1).coerceAtMost(order.lastIndex)] }
     fun back() { step = order[(order.indexOf(step) - 1).coerceAtLeast(0)] }
     BackHandler(enabled = step != Step.Welcome) { back() }
 
-    fun profile(): Profile {
-        val about = buildString {
-            append(roles.filter { it != "Something else" }.joinToString(", ").ifEmpty { "Interested in machine learning" })
-            if (roleText.isNotBlank()) append(". ").append(roleText.trim())
-            append(". Math: ").append(math.lowercase()).append(".")
-        }
-        return Profile(
-            about = about,
-            research = research.trim(),
-            knows = (knows + listOfNotNull(knowsText.trim().ifEmpty { null })).joinToString(", "),
-            wants = (goals + listOfNotNull(goalsText.trim().ifEmpty { null })).joinToString(". "),
-            interests = interests,
-            schedule = DigestSchedule.of(ZoneId.systemDefault().id, issueDays, spotlightDays, startFor(time)),
-        )
-    }
+    /** The profile to keep: the one from the interview, else what's already there, with the chosen schedule. */
+    fun profile(): Profile = (imported ?: existing?.takeIf { it.updatedAt != null } ?: Profile())
+        .copy(schedule = DigestSchedule.of(ZoneId.systemDefault().id, issueDays, spotlightDays, startFor(time)))
+    val nouns = Nouns.of(imported ?: existing)
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding().imePadding().fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -250,50 +121,49 @@ fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onU
                     when (s) {
                         Step.Welcome -> {
                             Spacer(Modifier.height(24.dp))
-                            Text("ML PAPER DIGEST", style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.primary)
-                            Text("Your own paper digest, written for you", style = DeskTheme.type.readingDisplay)
-                            Muted("Twice a week your own Claude picks the most important machine-learning papers for you, explains them with intuition first, and ends with a short quiz. You read it here, offline too.")
-                            Bullet("A Spotlight on one paper and a weekly Issue, on the days you choose")
-                            Bullet("Tailored to what you study and what you already know")
+                            Text("DIGEST DESK", style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.primary)
+                            Text("Your own digest, written for you", style = DeskTheme.type.readingDisplay)
+                            Muted("On the days you choose, your own Claude finds what matters in the subjects you follow, explains it clearly, and can end with a short quiz. It started as a digest of machine-learning papers; it works as well for news, science, nature, politics or anything else. You read it here, offline too.")
+                            Bullet("A Spotlight on one thing in depth, and an Issue with several")
+                            Bullet("Tailored to what you know and what you want, from a short interview with Claude")
                             Bullet("Private: everything lives on your phone and in your own private GitHub repository")
-                            Muted("You need a Claude Pro or Max plan and a free GitHub account. Setup takes about 5 minutes.")
+                            Muted("You need a Claude Pro or Max plan and a free GitHub account. Setup takes about 10 minutes, most of it the interview.")
                         }
-                        Step.GitHub -> GitHubStep(setup, signIn, repo, onUseToken = onUseToken, onSkip = { next() })
-                        Step.Role -> {
-                            Question("What best describes you?", "Pick any that fit.")
-                            Chips(ROLES, roles) { roles = it }
-                            OutlinedTextField(roleText, { roleText = it.take(300) }, label = { Text("Anything to add? (optional)") }, placeholder = { Text("Your field, lab or company") }, modifier = Modifier.fillMaxWidth())
-                        }
-                        Step.Math -> {
-                            Question("How do you like the math?", "Every equation comes with plain words either way.")
-                            Chips(MATH, listOf(math), single = true) { math = it.firstOrNull() ?: math }
-                        }
-                        Step.Research -> {
-                            Question("What are you working on, or curious about?", "Optional. A sentence or two helps the digest connect papers to your work.")
-                            OutlinedTextField(research, { research = it.take(2_000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
-                                placeholder = { Text("For example: why small transformers generalize; vision models for medical images; RL for robotics") })
-                        }
-                        Step.Knows -> {
-                            Question("What do you already know well?", "So the digest doesn't explain what you know.")
-                            Chips(KNOWS, knows) { knows = it }
-                            OutlinedTextField(knowsText, { knowsText = it.take(500) }, label = { Text("Something else (optional)") }, modifier = Modifier.fillMaxWidth())
-                        }
-                        Step.Interests -> {
-                            Question("How much do you want of each subject?", "1 is \"only the big news\", 5 is \"most weeks\". Landmark results always make it in.")
-                            interests.forEachIndexed { i, it ->
-                                InterestRow(it, onLevel = { lv -> interests = interests.toMutableList().also { l -> l[i] = it.copy(level = lv) } }, onRemove = { interests = interests.filterIndexed { k, _ -> k != i } })
+                        Step.GitHub -> {
+                            Question("Your private repository", "Your editions, answers and profile live in a private GitHub repository that only you and your digest can see. This phone gets a key to that one repository and nothing else.")
+                            if (repo != null && keyState !is KeyState.Working) DoneLine("Connected to $repo")
+                            else {
+                                KeySteps(connect)
+                                TextButton(onClick = { context.let { openWeb(it, "https://github.com/signup") } }) { Text("No GitHub account? Make one (free)") }
                             }
                         }
-                        Step.Goals -> {
-                            Question("What do you want from it?", "Pick any.")
-                            Chips(GOALS, goals) { goals = it }
-                            OutlinedTextField(goalsText, { goalsText = it.take(500) }, label = { Text("Anything else? (optional)") }, modifier = Modifier.fillMaxWidth())
+                        Step.You -> {
+                            Question("Tell Claude about you", "No forms: Claude interviews you in a chat about what you want to follow and how deep to go. Mostly taps, about 10 minutes.")
+                            Task(
+                                n = 1, done = interviewOpened, title = "Have the interview",
+                                detail = "Claude opens with the first message ready: just send it. (It's also copied, in case the box is empty.)",
+                                action = "Open Claude",
+                            ) { openInterview(context, existing?.takeIf { it.updatedAt != null }); interviewOpened = true }
+                            Task(
+                                n = 2, done = imported != null, title = "Bring your profile back",
+                                detail = "At the end Claude gives you one block of text. Tap its Copy button, come back here, and tap Paste.",
+                                action = "Paste my profile",
+                            ) {
+                                val clip = clipboardText(context).orEmpty()
+                                if (parseProfile(clip) != null) { importedText = clip; pasteFailed = false } else pasteFailed = true
+                            }
+                            if (pasteFailed) {
+                                Text("The copied text isn't a profile yet. Copy the block Claude gave you at the end.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = { pastingByHand = true }) { Text("Paste it by hand") }
+                            }
+                            imported?.let { ProfileSummary(it) }
+                            if (imported == null) Muted("You can also skip this and fill in your profile later in Settings → Profile & interests.")
                         }
                         Step.Schedule -> {
                             Question("When should it arrive?", "Pick any days for each, or none. Times are in your time zone, ${ZoneId.systemDefault().id}. You can skip or delay any edition later.")
-                            Label("The Issue (several papers)")
+                            Label("The Issue (several ${nouns.many})")
                             DayChips(issueDays) { issueDays = it }
-                            Label("The Spotlight (one paper)")
+                            Label("The Spotlight (one ${nouns.one})")
                             DayChips(spotlightDays) { spotlightDays = it }
                             if (issueDays.isEmpty() && spotlightDays.isEmpty()) {
                                 Muted("Nothing on a schedule: editions come only when you ask for one (Schedule → Get it now).")
@@ -308,7 +178,8 @@ fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onU
                                 openWeb(context, "https://github.com/apps/claude/installations/new"); claudeAppDone = true
                             },
                             taskDone = taskDone, onTask = {
-                                copyText(context, "Digest setup for Claude", setupMessage(repo ?: "your/$DIGEST_REPO_NAME", profile().schedule))
+                                val p = profile()
+                                copyText(context, "Digest setup for Claude", setupMessage(repo ?: "your/$DIGEST_REPO_NAME", p.schedule, p.title))
                                 openWeb(context, "https://claude.ai/code/routines"); taskDone = true
                             },
                             firstRequested = firstRequested, onFirst = { desk.requestNow("spotlight", "me", "My first edition"); firstRequested = true },
@@ -327,7 +198,7 @@ fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onU
                     Step.GitHub -> {
                         TextButton(onClick = { back() }) { Text("Back") }
                         Spacer(Modifier.weight(1f))
-                        if (repo != null) Button(onClick = { next() }) { Text("Next") }
+                        if (repo != null) Button(onClick = { next() }) { Text("Next") } else TextButton(onClick = { next() }) { Text("Skip for now") }
                     }
                     Step.Claude -> {
                         TextButton(onClick = { back() }) { Text("Back") }
@@ -342,48 +213,13 @@ fun SetupFlow(app: DigestDeskApp, desk: DeskViewModel, onFinish: () -> Unit, onU
                         Button(onClick = {
                             if (step == Step.Schedule) desk.saveProfile(profile())
                             next()
-                        }) { Text(if (step == Step.Research && research.isBlank()) "Skip" else "Next") }
+                        }) { Text(if (step == Step.You && imported == null) "Skip" else "Next") }
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun GitHubStep(setup: SetupViewModel, state: SignInState, repo: String?, onUseToken: () -> Unit, onSkip: () -> Unit) {
-    val context = LocalContext.current
-    Question("Your private repository", "Your editions, answers and profile live in a private GitHub repository that only you and your digest can see. The app makes it for you.")
-    when {
-        repo != null && state !is SignInState.Preparing -> Done("Connected to $repo")
-        !setup.canSignIn -> {
-            Muted("Sign-in with a code isn't available in this build. Connect with a token instead; the app shows you exactly what to tap.")
-            Button(onClick = onUseToken) { Text("Connect with a token") }
-        }
-        else -> when (state) {
-            SignInState.Idle, is SignInState.Failed -> {
-                if (state is SignInState.Failed) Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = setup::startSignIn) { Text(if (state is SignInState.Failed) "Try again" else "Sign in with GitHub") }
-                TextButton(onClick = { openWeb(context, "https://github.com/signup") }) { Text("No GitHub account? Make one (free)") }
-            }
-            SignInState.Starting -> Waiting("Asking GitHub for a code…")
-            is SignInState.ShowCode -> {
-                LaunchedEffect(state.code.userCode) { copyText(context, "GitHub code", state.code.userCode) }
-                LifecycleResumeEffect(Unit) { setup.onResume(); onPauseOrDispose { } }
-                Muted("1. Open GitHub. 2. Paste this code (it's copied). 3. Tap Authorize. Then come back here.")
-                Text(
-                    state.code.userCode, fontFamily = FontFamily.Monospace, fontSize = 34.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp),
-                )
-                Button(onClick = { openWeb(context, state.code.verificationUri) }) { Text("Open GitHub") }
-                Waiting("Waiting for you to approve on GitHub…")
-                TextButton(onClick = setup::reset) { Text("Start again") }
-            }
-            is SignInState.Preparing -> Waiting(state.what)
-            is SignInState.Done -> Done("Connected to ${state.repo}")
-        }
-    }
-    if (repo == null) TextButton(onClick = onSkip) { Text("Skip for now (you can connect later in Settings)") }
+    if (pastingByHand) ImportDialog(onDismiss = { pastingByHand = false }) { text -> importedText = text; pasteFailed = false; pastingByHand = false }
 }
 
 @Composable
@@ -416,7 +252,7 @@ private fun ClaudeStep(
 }
 
 /** The one message the person pastes into Claude to create their digest. */
-fun setupMessage(repo: String, schedule: DigestSchedule?): String = """Please create a scheduled task named "ML Paper Digest".
+fun setupMessage(repo: String, schedule: DigestSchedule?, title: String = ""): String = """Please create a scheduled task named "${title.ifBlank { Profile.DEFAULT_TITLE }}".
 
 - Repository: $repo (branch main). It must push to main.
 - Schedule: ${scheduleSummary(schedule)}.
@@ -451,7 +287,7 @@ internal fun arrivalFor(start: String): String =
     runCatching { java.time.LocalTime.parse(start).plusMinutes(RUN_MINUTES).toString() }.getOrDefault(start)
 
 @Composable
-private fun Task(n: Int, done: Boolean, title: String, detail: String, action: String, onClick: () -> Unit, enabled: Boolean = true) {
+private fun Task(n: Int, done: Boolean, title: String, detail: String, action: String, enabled: Boolean = true, onClick: () -> Unit) {
     DeskCard(highlight = !done && enabled) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
@@ -497,38 +333,6 @@ private fun Bullet(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@Composable
-private fun Waiting(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Muted(text)
-    }
-}
-
-@Composable
-private fun Done(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Text(text, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Chips(options: List<String>, selected: List<String>, single: Boolean = false, onChange: (List<String>) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        options.forEach { o ->
-            val on = o in selected
-            FilterChip(
-                selected = on,
-                onClick = { onChange(if (single) listOf(o) else if (on) selected - o else selected + o) },
-                label = { Text(o) },
-                leadingIcon = if (on) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
-            )
-        }
     }
 }
 

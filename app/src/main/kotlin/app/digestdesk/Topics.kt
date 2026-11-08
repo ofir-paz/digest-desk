@@ -84,7 +84,7 @@ fun TopicCloud(topics: Topics, compact: Boolean, onTopic: (String) -> Unit, modi
                 }
             }
             Text(
-                "${topics.editions} editions · ${topics.papers} papers · ${topics.saved} saved · tap a topic to search",
+                "${topics.editions} editions · ${topics.papers} ${LocalNouns.current.many} · ${topics.saved} saved · tap a topic to search",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

@@ -86,13 +86,14 @@ fun PapersContent(
         .entries.sortedByDescending { it.value }.map { it.key }
     val blockOf = remember(all) { all.associate { (it.paper.key to it.edition.id) to it.paper.blockIndex } }
 
+    val nouns = LocalNouns.current
     DeskList(
-        title = "Papers",
-        subtitle = if (showAll) "${all.distinctBy { it.paper.key }.size} papers across your editions" else "${saved.size} saved",
+        title = nouns.tab,
+        subtitle = if (showAll) "${all.distinctBy { it.paper.key }.size} ${nouns.many} across your editions" else "${saved.size} saved",
         modifier = modifier,
         actions = {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }, modifier = Modifier.size(48.dp)) {
-                Icon(if (searching) Icons.Default.Close else Icons.Default.Search, contentDescription = if (searching) "Close search" else "Search papers")
+                Icon(if (searching) Icons.Default.Close else Icons.Default.Search, contentDescription = if (searching) "Close search" else "Search ${nouns.many}")
             }
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, contentDescription = "More options") }
@@ -119,13 +120,13 @@ fun PapersContent(
                     OutlinedTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
                         shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Title, author, lab or venue") },
+                        placeholder = { Text(if (nouns.one == "paper") "Title, author, lab or venue" else "Title, author or source") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     )
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !showAll, onClick = { showAll = false; field = null }, label = { Text("Saved") })
-                    FilterChip(selected = showAll, onClick = { showAll = true; field = null }, label = { Text("All papers") })
+                    FilterChip(selected = showAll, onClick = { showAll = true; field = null }, label = { Text("All ${nouns.many}") })
                 }
                 if (fields.size > 1) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,7 +141,7 @@ fun PapersContent(
                 item(key = "empty") {
                     Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Nothing saved yet", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.onBackground)
-                        Muted("Tap the bookmark next to a paper's heading while reading, or save from All papers. Saved papers also tell your digest what you care about.")
+                        Muted("Tap the bookmark next to a heading while reading, or save from All ${nouns.many}. What you save also tells your digest what you care about.")
                     }
                 }
             }

@@ -72,7 +72,7 @@ import androidx.compose.ui.text.input.ImeAction
 import app.digestdesk.core.designsystem.DeskTheme
 import app.digestdesk.core.model.LibraryEdition
 import app.digestdesk.core.model.LibraryFilter
-import app.digestdesk.core.model.LibraryMonth
+import app.digestdesk.core.designsystem.MonthHeader
 
 /** The widest the list grows. Wider screens centre it instead of stretching cards across the display. */
 private val MaxListWidth = 720.dp
@@ -102,6 +102,8 @@ public fun LibraryScreen(
     topContent: (@Composable () -> Unit)? = null,
     subjects: Map<String, List<String>> = emptyMap(),
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit = {},
+    /** The digest's name, above the title. */
+    kicker: String = "ML PAPER DIGEST",
 ) {
     val snackbar = remember { SnackbarHostState() }
     var toggled by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -130,7 +132,7 @@ public fun LibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "header") {
-                    Header(state, status, onQuery, onSearchOpen, onImport, onRefresh, extraMenu)
+                    Header(state, status, onQuery, onSearchOpen, onImport, onRefresh, extraMenu, kicker)
                 }
                 if (topContent != null) item(key = "top") { topContent() }
                 // Filters only make sense once there is something to filter.
@@ -153,7 +155,7 @@ public fun LibraryScreen(
                         val narrowed = state.query.isNotBlank() || state.filter != LibraryFilter.All
                         val open = narrowed || month.key in toggled != (index < 2) || shown.any { it.id == selectedId }
                         item(key = "month-${month.key}") {
-                            MonthHeader(month, shown.size, open, collapsible = !narrowed) {
+                            MonthHeader(month.title, if (shown.size == 1) "1 edition" else "${shown.size} editions", open, collapsible = !narrowed) {
                                 toggled = if (month.key in toggled) toggled - month.key else toggled + month.key
                             }
                         }
@@ -176,12 +178,13 @@ private fun Header(
     onImport: () -> Unit,
     onRefresh: (() -> Unit)?,
     extraMenu: @Composable (dismiss: () -> Unit) -> Unit,
+    kicker: String,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 12.dp)) {
-                Text("ML PAPER DIGEST", style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(kicker, style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     "Library",
                     style = DeskTheme.type.readingDisplay,
@@ -228,7 +231,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
-        placeholder = { Text("Search titles, papers and text") },
+        placeholder = { Text("Search titles and text") },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
@@ -259,27 +262,6 @@ private fun FilterRow(selected: LibraryFilter, onFilter: (LibraryFilter) -> Unit
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun MonthHeader(month: LibraryMonth, count: Int, open: Boolean, collapsible: Boolean, onToggle: () -> Unit) {
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 0f else -90f, label = "month")
-    Column(
-        Modifier.padding(top = 12.dp).let { if (collapsible) it.clickable(role = Role.Button, onClickLabel = if (open) "Fold this month" else "Show this month", onClick = onToggle) else it },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { heading() }) {
-            Text(month.title.uppercase(), style = DeskTheme.type.kicker, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            if (collapsible) {
-                Text(if (count == 1) "1 edition" else "$count editions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Icon(
-                    androidx.compose.material.icons.Icons.Default.KeyboardArrowDown, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
-                )
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

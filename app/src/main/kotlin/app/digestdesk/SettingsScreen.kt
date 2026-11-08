@@ -1,8 +1,6 @@
 package app.digestdesk
 
 import android.Manifest
-import android.content.Intent
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -10,9 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.digestdesk.core.designsystem.ThemeMode
 import kotlinx.coroutines.launch
@@ -49,7 +44,6 @@ fun SettingsScreen(vm: DeskViewModel, app: DigestDeskApp, onConnect: () -> Unit,
     val s by vm.settings.collectAsStateWithLifecycle()
     val theme by app.theme.collectAsState()
     var zotero by remember { mutableStateOf(false) }
-    var fire by remember { mutableStateOf(false) }
     var profile by rememberSaveable { mutableStateOf(false) }
     if (profile) {
         ProfileScreen(vm, onBack = { profile = false }, modifier = modifier)
@@ -62,12 +56,11 @@ fun SettingsScreen(vm: DeskViewModel, app: DigestDeskApp, onConnect: () -> Unit,
         SettingsActions(
             syncNow = vm::syncNow, connect = onConnect, disconnect = { vm.disconnect() },
             notify = { on -> if (on && !Notifications.permitted(context)) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.setNotifications(on) },
-            theme = vm::setTheme, zotero = { zotero = true }, fire = { fire = true }, yourData = onYourData, profile = { profile = true }, setup = onSetup,
+            theme = vm::setTheme, zotero = { zotero = true }, yourData = onYourData, profile = { profile = true }, setup = onSetup,
         ),
         modifier,
     )
     if (zotero) ZoteroDialog(vm, s.zoteroUser) { zotero = false }
-    if (fire) FireDialog(vm, s.fireConfigured) { fire = false }
 }
 
 class SettingsActions(
@@ -77,7 +70,6 @@ class SettingsActions(
     val notify: (Boolean) -> Unit,
     val theme: (ThemeMode) -> Unit,
     val zotero: () -> Unit,
-    val fire: () -> Unit,
     val yourData: () -> Unit,
     val profile: () -> Unit = {},
     val setup: () -> Unit = {},
@@ -85,7 +77,6 @@ class SettingsActions(
 
 @Composable
 fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     val sync = s.sync
 
     DeskList(title = "Settings", modifier = modifier) {
@@ -104,12 +95,12 @@ fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modi
                         sync.lastError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = a.syncNow) { Text("Sync now") }
-                            OutlinedButton(onClick = a.connect) { Text("Replace token") }
+                            OutlinedButton(onClick = a.connect) { Text("New key") }
                         }
                         TextButton(onClick = a.disconnect) { Text("Disconnect") }
                     } else {
                         Text("Not connected", style = MaterialTheme.typography.titleMedium)
-                        Muted("Connect the private GitHub repo your digest writes to. Editions then arrive by themselves, and your saves, answers and schedule changes reach the digest.")
+                        Muted("Connect the private GitHub repository your digest writes to, with a key for that repository only. Editions then arrive by themselves, and your saves, answers and schedule changes reach the digest.")
                         Button(onClick = a.connect) { Text("Connect") }
                     }
                 }
@@ -127,36 +118,20 @@ fun SettingsContent(s: SettingsState, theme: ThemeMode, a: SettingsActions, modi
         item(key = "zotero") {
             Row2(
                 title = "Zotero",
-                detail = s.zoteroUser?.let { "Connected · user $it. Saved papers can go to an \"ML Paper Digest\" collection." } ?: "Send saved papers to your Zotero library.",
+                detail = s.zoteroUser?.let { "Connected · user $it. Saved items can go to an \"ML Paper Digest\" collection." } ?: "Send what you saved to your Zotero library.",
                 action = if (s.zoteroUser == null) "Set up" else "Change",
             ) { a.zotero() }
-        }
-        item(key = "fire") {
-            Row2(
-                title = "Start runs from the phone",
-                detail = if (s.fireConfigured) "Connected. \"Get it now\" starts the digest right away." else "Optional. Lets \"Get it now\" start the digest at once instead of waiting for the next run.",
-                action = if (s.fireConfigured) "Change" else "Set up",
-            ) { a.fire() }
-        }
-        item(key = "links") {
-            Row2(
-                title = "Open edition links in the app",
-                detail = "Links in digest emails can open here. Android asks you to allow it once: turn on the claude.ai link.",
-                action = "Open",
-            ) {
-                context.startActivity(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri()))
-            }
         }
 
         item(key = "data-label") { SectionLabel("You") }
         item(key = "profile") {
-            Row2("Profile & interests", "Who you are, your research, and how much you want of each subject (1 to 5). Your digest reads it.", "Edit", a.profile)
+            Row2("Profile & interests", "Who you are, what you follow and how much of each (1 to 5). Claude can interview you to fill it in. Your digest reads it.", "Edit", a.profile)
         }
         item(key = "data") {
             Row2("Export, import, delete", "A copy of everything personal, or a fresh start.", "Open", a.yourData)
         }
         item(key = "friend") {
-            Row2("Set up a digest", "The guided setup: your private repository, a few questions about you, and your digest in Claude. Also for setting it up on a friend's phone.", "Start", a.setup)
+            Row2("Set up a digest", "The guided setup: your private repository, an interview with Claude about you, and your digest in Claude. Also for setting it up on a friend's phone.", "Start", a.setup)
         }
 
         item(key = "about-label") { SectionLabel("About") }
@@ -189,59 +164,6 @@ private fun Row2(title: String, detail: String, action: String, onClick: () -> U
     }
 }
 
-/** Connect (or reconnect) the data repo: three short steps, each with a button that does the work. */
-@Composable
-fun ConnectDialog(vm: DeskViewModel, current: String?, seed: Boolean = false, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var repo by remember { mutableStateOf(current ?: "") }
-    var token by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDone() },
-        title = { Text(if (current == null) "Connect your digest" else "Replace the token") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (current == null) {
-                    Text("1. Your private repo", style = MaterialTheme.typography.titleSmall)
-                    Muted("The digest writes editions there and reads your saves and answers. Skip this if you already have one.")
-                    OutlinedButton(onClick = { openWeb(context, "https://github.com/new?name=digest-data&visibility=private&description=My+ML+Paper+Digest") }) { Text("Create it on GitHub") }
-                    OutlinedTextField(repo, { repo = it; error = null }, label = { Text("owner/name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("2. A key for this phone", style = MaterialTheme.typography.titleSmall)
-                }
-                Muted("GitHub opens with everything filled in (read and write files, and open issues so Get it now can start your digest). Under Repository access pick \"Only select repositories\" and your repo, then Generate and copy the token.")
-                OutlinedButton(onClick = {
-                    openWeb(
-                        context,
-                        "https://github.com/settings/personal-access-tokens/new?name=Digest+Desk+phone" +
-                            "&description=Lets+the+Digest+Desk+app+read+and+write+your+digest+repo&contents=write&issues=write&expires_in=366",
-                    )
-                }) { Text("Create the token") }
-                OutlinedTextField(
-                    token, { token = it; error = null }, label = { Text("Paste the token") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Muted("It's stored only on this phone, encrypted, and used only to talk to GitHub.")
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-            }
-        },
-        confirmButton = {
-            Button(enabled = !busy && repo.isNotBlank() && token.isNotBlank(), onClick = {
-                busy = true
-                scope.launch {
-                    error = vm.connect(repo, token, seed)
-                    busy = false
-                    if (error == null) onDone()
-                }
-            }) { Text(if (busy) "Checking…" else "Connect") }
-        },
-        dismissButton = { TextButton(onClick = onDone, enabled = !busy) { Text("Cancel") } },
-    )
-}
-
 @Composable
 private fun ZoteroDialog(vm: DeskViewModel, current: String?, onDone: () -> Unit) {
     val context = LocalContext.current
@@ -268,33 +190,6 @@ private fun ZoteroDialog(vm: DeskViewModel, current: String?, onDone: () -> Unit
                 busy = true
                 scope.launch { error = vm.saveZotero(user, key); busy = false; if (error == null) onDone() }
             }) { Text(if (busy) "Checking…" else "Save") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun FireDialog(vm: DeskViewModel, configured: Boolean, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var url by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text("Start runs from the phone") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Muted("On claude.ai, open Scheduled tasks, pick your digest task, and add an API trigger. Copy its Fire URL and token here.")
-                OutlinedButton(onClick = { openWeb(context, "https://claude.ai/code/routines") }) { Text("Open scheduled tasks") }
-                OutlinedTextField(url, { url = it; error = null }, label = { Text("Fire URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(token, { token = it; error = null }, label = { Text("Token") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (configured) TextButton(onClick = { vm.forgetFire(); onDone() }) { Text("Remove") }
-            }
-        },
-        confirmButton = {
-            Button(enabled = url.isNotBlank() && token.isNotBlank(), onClick = { scope.launch { error = vm.saveFire(url, token); if (error == null) onDone() } }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
     )

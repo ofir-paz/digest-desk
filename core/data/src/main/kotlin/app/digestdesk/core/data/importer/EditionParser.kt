@@ -137,7 +137,7 @@ public object EditionParser {
                     title = title,
                     url = href,
                     arxiv = arxiv,
-                    slot = Regex("""\[(FRESH|ACCEPTED|FOUNDATIONAL)]""").find(metaText)?.groupValues?.get(1).orEmpty(),
+                    slot = Regex("""\[([A-Z][A-Z -]{1,23})]""").find(metaText)?.groupValues?.get(1).orEmpty(),
                     field = metaText.split('·').getOrNull(1)?.trim().orEmpty(),
                     role = if (isDeep) "deep" else "quick",
                 )

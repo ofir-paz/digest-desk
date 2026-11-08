@@ -99,7 +99,7 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
         val id = _state.value.id ?: return
         viewModelScope.launch {
             repo().setSaved(id, pid, saved)
-            _state.update { it.copy(message = if (saved) "Saved to Papers" else "Removed from Papers") }
+            _state.update { it.copy(message = if (saved) "Saved" else "Removed from saved") }
         }
     }
 
@@ -165,7 +165,7 @@ public class ReaderViewModel(private val storage: suspend () -> ReaderStore) : V
                         if (detail.meta.dek.isNotBlank()) append("\n").append(detail.meta.dek)
                         val links = detail.papers.filter { it.paper.url.isNotBlank() }
                         if (links.isNotEmpty()) {
-                            append("\n\nPapers:")
+                            append("\n\nLinks:")
                             links.forEach { append("\n• ").append(it.paper.title).append("\n  ").append(it.paper.url) }
                         }
                     },

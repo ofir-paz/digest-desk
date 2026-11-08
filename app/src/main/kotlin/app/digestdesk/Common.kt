@@ -45,7 +45,7 @@ import app.digestdesk.core.model.LibraryGrouping
 fun DeskList(
     title: String,
     modifier: Modifier = Modifier,
-    kicker: String = "ML PAPER DIGEST",
+    kicker: String = LocalNouns.current.digest.uppercase(),
     subtitle: String? = null,
     actions: @Composable () -> Unit = {},
     bottomPadding: Int = 32,
@@ -132,6 +132,25 @@ fun copyText(context: Context, label: String, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
     if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
 }
+
+/** The text on the clipboard, or null. Android shows a small "pasted" note; call it only when the person tapped Paste. */
+fun clipboardText(context: Context): String? = try {
+    context.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+} catch (_: Exception) {
+    null
+}
+
+/** What the digest's items are called: papers for a research digest (the default), articles for anything else. */
+data class Nouns(val one: String, val many: String, val tab: String, val digest: String = app.digestdesk.core.data.Profile.DEFAULT_TITLE) {
+    companion object {
+        val Papers = Nouns("paper", "papers", "Papers")
+        val Articles = Nouns("article", "articles", "Saved")
+        fun of(p: app.digestdesk.core.data.Profile?): Nouns =
+            (if (p == null || p.papers) Papers else Articles).copy(digest = p?.title?.ifBlank { null } ?: app.digestdesk.core.data.Profile.DEFAULT_TITLE)
+    }
+}
+
+val LocalNouns = androidx.compose.runtime.compositionLocalOf { Nouns.Papers }
 
 fun ago(millis: Long?, now: Long = System.currentTimeMillis()): String {
     if (millis == null) return "never"

@@ -76,6 +76,10 @@ enum class Dest(val label: String, val icon: ImageVector) {
     Settings("Settings", Icons.Default.Settings),
 }
 
+/** The tab's name; the saved-items tab is "Papers" for a research digest and "Saved" for any other. */
+@Composable
+fun Dest.title(): String = if (this == Dest.Papers) LocalNouns.current.tab else label
+
 /** Asks the reader to jump somewhere once the edition is shown: a block, or the quiz. */
 const val JUMP_TO_QUIZ = -1
 
@@ -193,6 +197,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                     extraMenu = { dismiss ->
                         if (BuildConfig.DEBUG) DropdownMenuItem(text = { Text("Security self-test (debug)") }, onClick = { dismiss(); showSelfTest = true })
                     },
+                    kicker = LocalNouns.current.digest.uppercase(),
                 )
                 if (sideTopics && topics.words.isNotEmpty()) {
                     Box(Modifier.width(360.dp).fillMaxHeight().statusBarsPadding().padding(top = 24.dp, end = 24.dp)) {
@@ -239,7 +244,7 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
                         Pane(Modifier.weight(1f))
                         NavigationBar {
                             Dest.entries.forEach { d ->
-                                NavigationBarItem(selected = d == dest, onClick = { dest = d }, icon = { Icon(d.icon, contentDescription = null) }, label = { NavLabel(d.label) })
+                                NavigationBarItem(selected = d == dest, onClick = { dest = d }, icon = { Icon(d.icon, contentDescription = null) }, label = { NavLabel(d.title()) })
                             }
                         }
                     }
@@ -273,8 +278,8 @@ fun AppRoot(app: DigestDeskApp, library: LibraryViewModel, desk: DeskViewModel, 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (wide) 24.dp else 96.dp))
     }
 
-    if (setupOpen) SetupFlow(app, desk, onFinish = { setupOpen = false }, onUseToken = { connecting = true })
-    if (connecting) ConnectDialog(desk, settings.sync?.repo, seed = setupOpen) { connecting = false }
+    if (setupOpen) SetupFlow(app, desk, onFinish = { setupOpen = false })
+    if (connecting) ConnectDialog(app, settings.sync?.repo) { connecting = false }
     inspecting?.let { InspectDialog(app, it) { inspecting = null } }
     if (showMyData) PersonalDataDialog(app) { showMyData = false }
     if (showSelfTest) {
@@ -298,7 +303,7 @@ private fun Rail(dest: Dest, onDest: (Dest) -> Unit) {
         Text("D", style = DeskTheme.type.readingHeading, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 16.dp))
         Dest.entries.forEach { d ->
             if (d == Dest.Settings) Box(Modifier.weight(1f))
-            NavigationRailItem(selected = d == dest, onClick = { onDest(d) }, icon = { Icon(d.icon, contentDescription = null) }, label = { Text(d.label) })
+            NavigationRailItem(selected = d == dest, onClick = { onDest(d) }, icon = { Icon(d.icon, contentDescription = null) }, label = { Text(d.title()) })
         }
         Box(Modifier.padding(bottom = 12.dp))
     }

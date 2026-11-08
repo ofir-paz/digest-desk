@@ -44,7 +44,7 @@ public data class PaperJson(
     val url: String = "",
     /** The bare arXiv ID, or an empty string. */
     val arxiv: String = "",
-    /** `FRESH`, `ACCEPTED` or `FOUNDATIONAL`. */
+    /** `FRESH`, `ACCEPTED` or `FOUNDATIONAL` for papers; `FRESH`, `ANALYSIS` or `BACKGROUND` for articles (contract v1.4). */
     val slot: String = "",
     val field: String = "",
     val venue: String = "",

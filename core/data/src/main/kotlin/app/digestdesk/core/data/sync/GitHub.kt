@@ -109,6 +109,9 @@ internal class GitHubApi(
     internal suspend fun callJson(method: String, url: String, body: JsonElement? = null): JsonObject =
         json(call(method, url, body = body)).jsonObject
 
+    internal suspend fun callJsonArray(method: String, url: String): kotlinx.serialization.json.JsonArray =
+        json(call(method, url)) as? kotlinx.serialization.json.JsonArray ?: throw SyncException("GitHub didn't answer as expected", SyncException.Kind.Server)
+
     /** Writes files on top of main in one commit (used when setting up a new repo). */
     suspend fun writeFiles(files: Map<String, String>, message: String): String {
         val head = try {
