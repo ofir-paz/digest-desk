@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" dir="ltr" class="is-loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The edition's page. index.html loads it with sandbox="allow-scripts" only, so it runs in an opaque origin:
+     it can't read the key, the site's storage or the parent page, open windows, submit forms or navigate the tab.
+     It has no network at all (connect-src 'none'): the parent hands it the edition. Inline script is allowed
+     because editions carry their own chart scripts. __ORIGIN__ is filled in by tools/build-web.sh. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __ORIGIN__ 'unsafe-inline'; style-src __ORIGIN__ 'unsafe-inline'; font-src __ORIGIN__; img-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Edition</title>
+<link rel="stylesheet" href="reader/reader.css">
+</head>
+<body>
+<main id="ed" class="ed" tabindex="-1"></main>
+<nav id="foot" class="foot" aria-label="Other editions" hidden></nav>
+<script src="frame.js"></script>
+<script src="reader/charts.js"></script>
+<script src="reader/reader.js"></script>
+<script src="reader/desk.js"></script>
+</body>
+</html>

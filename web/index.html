@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Security policy (see web/README.md). Only this site's own files run; the only network peer is the GitHub API;
+     no HTML is ever built from strings (Trusted Types with no policies). Editions render in frame.html, sandboxed. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://api.github.com; frame-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Digest Desk</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<noscript><p class="solo">Digest Desk needs JavaScript to read your editions.</p></noscript>
+
+<p id="framed" class="solo" hidden>For your safety, Digest Desk doesn't run inside another page. Open it directly in its own tab.</p>
+
+<!-- Connect: the repository and a read-only key -->
+<main id="connect" class="connect" hidden>
+  <div class="connect-in">
+    <div class="brand"><img src="icon.svg" alt="" width="40" height="40"><span>Digest Desk</span></div>
+    <h1>Read your digest on the web</h1>
+    <p class="lede">Editions load straight from your private GitHub repository each time you open this page, so new ones appear on their own.</p>
+
+    <form id="connect-form" class="form" autocomplete="off" novalidate>
+      <label for="repo">Repository</label>
+      <input id="repo" name="repo" type="text" placeholder="your-name/digest-data" spellcheck="false" autocapitalize="off" autocomplete="off" required>
+
+      <label for="key">Read-only key</label>
+      <input id="key" name="key" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" autocomplete="off" required>
+
+      <label class="check"><input id="remember" type="checkbox"> <span>Stay signed in on this browser</span></label>
+      <p class="hint">Leave this off on a shared computer. Off, the key is forgotten when you close the tab.</p>
+
+      <p id="connect-error" class="error" role="alert" hidden></p>
+      <button id="connect-go" class="primary" type="submit">Open my digest</button>
+    </form>
+
+    <details class="how">
+      <summary>How to make a read-only key</summary>
+      <ol>
+        <li><a id="new-key" href="https://github.com/settings/personal-access-tokens/new?name=Digest+Desk+web&amp;description=Lets+the+Digest+Desk+web+reader+read+my+digest+repository&amp;contents=read&amp;expires_in=90" target="_blank" rel="noopener noreferrer">Open GitHub's new-key page</a>. It opens filled in: read access to contents only, valid for 90 days.</li>
+        <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick your digest repository. Pick nothing else.</li>
+        <li>Choose <b>Generate token</b>, copy the key that starts with <code>github_pat_</code>, and paste it above.</li>
+      </ol>
+      <p>Use a separate key here, not the one in the app: the app's key can also write.</p>
+    </details>
+
+    <p class="fine">Your key is sent only to GitHub (api.github.com). This site has no server, no analytics and no other scripts. Editions open in a sealed frame that can't see your key. <a href="https://github.com/ofir-paz/digest-desk/blob/main/web/README.md" target="_blank" rel="noopener noreferrer">How it works</a></p>
+  </div>
+</main>
+
+<!-- Library and reader -->
+<div id="desk" class="desk" hidden>
+  <header class="bar">
+    <button id="back" class="icon-btn back" type="button" aria-label="Back to the library">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5"/></svg>
+    </button>
+    <div class="masthead">
+      <span id="digest-title" class="digest-title">ML Paper Digest</span>
+      <span id="repo-name" class="repo-name"></span>
+    </div>
+    <div class="tools">
+      <div class="size" role="group" aria-label="Text size">
+        <button id="smaller" class="icon-btn" type="button" aria-label="Smaller text"><span class="a-sm">A</span></button>
+        <button id="larger" class="icon-btn" type="button" aria-label="Larger text"><span class="a-lg">A</span></button>
+      </div>
+      <label class="theme-pick"><span class="sr">Theme</span>
+        <select id="theme">
+          <option value="system">Auto</option>
+          <option value="light">Light</option>
+          <option value="sepia">Sepia</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <button id="refresh" class="icon-btn" type="button" aria-label="Check for new editions">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2"/></svg>
+      </button>
+      <button id="signout" class="text-btn" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <div class="panes">
+    <aside class="library" aria-label="Editions">
+      <div class="filters">
+        <label for="search" class="sr">Search editions</label>
+        <input id="search" type="search" placeholder="Search titles and papers" autocomplete="off" spellcheck="false">
+        <div class="chips" role="group" aria-label="Show">
+          <button type="button" class="chip" data-kind="all" aria-pressed="true">All</button>
+          <button type="button" class="chip" data-kind="issue" aria-pressed="false">Issues</button>
+          <button type="button" class="chip" data-kind="spotlight" aria-pressed="false">Spotlights</button>
+        </div>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <ul id="list" class="list"></ul>
+    </aside>
+
+    <section class="reader" aria-label="Edition">
+      <div id="placeholder" class="placeholder"><p>Choose an edition to read.</p></div>
+      <p id="reader-error" class="reader-error" role="alert" hidden></p>
+      <div id="frame-slot" class="frame-slot"></div>
+    </section>
+  </div>
+</div>
+
+</body>
+</html>

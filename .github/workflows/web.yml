@@ -1,0 +1,65 @@
+# Publishes the web reader (web/) to GitHub Pages. The site holds no editions or personal data: it is a reader
+# that, in the visitor's browser, fetches editions from their own private data repo with their own key.
+#
+# One-time setup in the repository: Settings → Pages → Build and deployment → Source: GitHub Actions.
+name: Web reader
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'core/reader/src/main/assets/reader/**'
+      - 'core/designsystem/src/main/res/font/**'
+      - 'licenses/fonts/**'
+      - 'tools/build-web.sh'
+      - 'tools/web-reader-test/**'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+# Least privilege: read the code; only the deploy job may write to Pages.
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to exact commits, so a moved tag can't change what runs here.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Test in Chromium (the security checks too); nothing deploys if this fails
+        run: |
+          npm install --no-save --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/web-reader-test/run.cjs
+      - name: Find the site's address
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Build
+        run: tools/build-web.sh build/web "$PAGES_ORIGIN"
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+      - name: Upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0

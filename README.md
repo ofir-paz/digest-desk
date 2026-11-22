@@ -16,6 +16,12 @@ Kotlin · Jetpack Compose · Material 3 · Room · offline-first.
 - **Profile & interests:** what your digest knows about you, and a 1–5 weight per subject.
 - **Focus helpers:** reading ruler, paragraph spotlight, spacing, tints, one section at a time, focus timer, read aloud.
 
+## On the web
+
+A read-only web reader runs on GitHub Pages. It loads editions straight from your private data repo with a
+read-only key that stays in your browser, so new editions appear without anyone updating the site. How it works
+and how it's secured: [`web/README.md`](web/README.md).
+
 ## Your own digest
 
 Each reader brings their own digest: a scheduled task in their own Claude account writes editions into their own private GitHub repo, and the app syncs with it. The app walks you through connecting the repo (Settings → Connect) and has a ready message for setting up the digest (Settings → Set it up for a friend). The file formats are in [`docs/04-data-contract.md`](docs/04-data-contract.md).
