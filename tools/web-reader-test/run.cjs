@@ -53,6 +53,11 @@ function editionsFixture() {
     json: JSON.stringify({ schema: 1, id: 'issue-8', kind: 'issue', n: 8, date: '2025-12-25', title: 'Hostile test edition <img src=x onerror=alert(1)>', dek: 'Checks the sandbox.', rt: '1 min', file: 'edition.html', papers: [], quiz: null }),
     html: HOSTILE
   };
+  // An older month, which the library folds by default (only the two newest months are open).
+  eds['issue-7'] = {
+    json: JSON.stringify({ schema: 1, id: 'issue-7', kind: 'issue', n: 7, date: '2025-11-20', title: 'An older synthetic issue', dek: 'Folded away by default.', rt: '5 min', file: 'edition.html', papers: [{ title: 'Delta', field: 'Old field' }], quiz: null }),
+    html: eds['issue-9'].html
+  };
   return eds;
 }
 
@@ -170,6 +175,7 @@ function eq(a, b, m) { if (a !== b) throw new Error((m || 'not equal') + ': ' + 
     await connect(page, { remember: true });
     await page.waitForSelector('#list a.card');
     assert(await page.evaluate(() => localStorage.getItem('desk.auth')), 'remembered');
+    await page.click('#more-btn');
     await page.click('#signout');
     eq(await page.evaluate(() => localStorage.getItem('desk.auth') || sessionStorage.getItem('desk.auth')), null, 'forgotten');
     assert(await page.isVisible('#connect'), 'back to connect');
@@ -268,10 +274,14 @@ function eq(a, b, m) { if (a !== b) throw new Error((m || 'not equal') + ': ' + 
     await page.waitForSelector('#list a.card');
     await page.goto(app + '#issue-9');
     let frame = await waitReady(page);
-    await page.selectOption('#theme', 'dark');
+    await page.click('#text-btn');
+    await page.click('[data-theme-choice="dark"]');
     await frame.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     await page.click('#larger');
     await frame.waitForFunction(() => document.documentElement.style.getPropertyValue('--ed-fs') === '19px');
+    await page.click('[data-measure="48rem"]');
+    await frame.waitForFunction(() => document.documentElement.style.getPropertyValue('--measure') === '48rem');
+    await page.keyboard.press('Escape');
     const popup = context.waitForEvent('page');
     await frame.click('#ed a[href^="https://arxiv.org/"] >> nth=0');
     const opened = await popup;
@@ -288,14 +298,14 @@ function eq(a, b, m) { if (a !== b) throw new Error((m || 'not equal') + ': ' + 
     await context.close();
   });
 
-  await test('narrow screens: library, then the edition with a back button', async () => {
+  await test('narrow screens: the library fills the screen, then slides over the edition', async () => {
     const { page, context } = await newPage({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 1 });
     await connect(page);
     await page.waitForSelector('#list a.card');
     assert(!(await page.isVisible('.reader')), 'reader hidden');
     await page.click('#list a.card[data-id="issue-9"]');
     const frame = await waitReady(page);
-    assert(!(await page.isVisible('.library')), 'library hidden');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('side')).visibility === 'hidden');
     const wide = await frame.evaluate(() => {
       const w = document.documentElement.clientWidth;
       if (document.documentElement.scrollWidth <= w) return null;
@@ -305,21 +315,125 @@ function eq(a, b, m) { if (a !== b) throw new Error((m || 'not equal') + ': ' + 
     eq(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'page wider than the screen while reading');
     const bar = await page.evaluate(() => Array.from(document.querySelectorAll('.bar button, .bar select')).filter((e) => e.offsetParent).every((e) => e.getBoundingClientRect().right <= window.innerWidth));
     assert(bar, 'a header control is off screen while reading');
-    await page.click('#back');
-    assert(await page.isVisible('.library'), 'library back');
+    await page.click('#side-toggle');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('side')).visibility === 'visible');
+    assert(await page.isVisible('#scrim'), 'scrim behind the sliding library');
+    await page.click('#list a.card[data-id="spotlight-9"]');
+    await page.waitForFunction(() => location.hash === '#spotlight-9' && getComputedStyle(document.getElementById('side')).visibility === 'hidden');
+    await waitReady(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     eq(overflow, false, 'horizontal overflow');
     await context.close();
   });
 
+  await test('library is grouped by month, newest first; older months fold and open on click; search shows all', async () => {
+    const { page, context } = await newPage();
+    await connect(page);
+    await page.waitForSelector('#list a.card');
+    const heads = await page.$$eval('.month-head .month-title', (n) => n.map((x) => x.textContent));
+    eq(heads.join(' | '), 'January 2026 | December 2025 | November 2025', 'months');
+    eq(await page.$('#list a.card[data-id="issue-7"]'), null, 'third month folded');
+    await page.click('.month:nth-child(3) .month-head');
+    await page.waitForSelector('#list a.card[data-id="issue-7"]');
+    await page.click('.month:nth-child(1) .month-head');
+    eq(await page.$('#list a.card[data-id="issue-9"]'), null, 'newest month folds on click');
+    await page.fill('#search', 'old field');
+    eq((await page.$$eval('#list a.card', (n) => n.map((x) => x.dataset.id))).join(','), 'issue-7', 'search by subject');
+    await page.fill('#search', '');
+    await page.click('.chip[data-filter="spotlight"]');
+    eq((await page.$$eval('#list a.card', (n) => n.map((x) => x.dataset.id))).join(','), 'spotlight-9', 'spotlights only');
+    await context.close();
+  });
+
+  await test('the sidebar hides and shows (button and Ctrl+\\), resizes by dragging, moves sides, and remembers', async () => {
+    const { page, context } = await newPage();
+    await connect(page);
+    await page.waitForSelector('#list a.card');
+    await page.goto(app + '#issue-9');
+    const frame = await waitReady(page);
+    const sideW = () => page.evaluate(() => Math.round(document.getElementById('side').getBoundingClientRect().width));
+    const readerW = () => page.evaluate(() => Math.round(document.querySelector('.reader').getBoundingClientRect().width));
+    eq(await sideW(), 360, 'default width');
+
+    // Drag the edge to 480 px.
+    const g = await page.$('#grip');
+    const box = await g.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(480, box.y + 220, { steps: 6 });
+    await page.mouse.up();
+    eq(await sideW(), 480, 'dragged width');
+
+    // Hide with the button: the reader takes the whole width.
+    await page.click('#side-toggle');
+    await page.waitForTimeout(300);
+    eq(await readerW(), 1280, 'reader full width');
+    eq(await page.getAttribute('#side-toggle', 'aria-expanded'), 'false');
+    // Ctrl+\ from inside the edition brings it back.
+    await frame.click('#ed h1');
+    await page.keyboard.press('Control+Backslash');
+    await page.waitForFunction(() => document.getElementById('side-toggle').getAttribute('aria-expanded') === 'true');
+    await page.waitForTimeout(300);
+    eq(await sideW(), 480, 'width kept');
+
+    // Move it to the right.
+    await page.click('#dock');
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => Math.round(document.getElementById('side').getBoundingClientRect().right));
+    eq(r, 1280, 'library on the right');
+
+    // Dragging it almost shut closes it.
+    const g2 = await (await page.$('#grip')).boundingBox();
+    await page.mouse.move(g2.x + g2.width / 2, g2.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(1270, g2.y + 200, { steps: 6 });
+    await page.mouse.up();
+    eq(await page.getAttribute('#side-toggle', 'aria-expanded'), 'false', 'dragged shut');
+
+    // Remembered after a reload.
+    await page.reload();
+    await page.waitForSelector('#desk:not([hidden])');
+    eq(await page.evaluate(() => [localStorage.getItem('desk.side'), localStorage.getItem('desk.dock'), localStorage.getItem('desk.sideW')].join(',')), 'closed,right,480');
+    eq(await page.getAttribute('#side-toggle', 'aria-expanded'), 'false', 'still hidden after reload');
+    await context.close();
+  });
+
+  await test('contents lists the sections and jumps to them; reading to the end marks the edition read', async () => {
+    const { page, context } = await newPage();
+    await connect(page);
+    await page.waitForSelector('#list a.card');
+    eq(await page.textContent('#list a.card[data-id="issue-9"] .badge'), 'Unread');
+    await page.goto(app + '#issue-9');
+    const frame = await waitReady(page);
+    await page.waitForSelector('#tab-contents:not([disabled])');
+    await page.click('#tab-contents');
+    const titles = await page.$$eval('#outline .toc-title', (n) => n.map((x) => x.textContent));
+    assert(titles.length >= 2 && titles.some((t) => t.includes('Alpha Paper On Toy Models')), 'outline: ' + titles.join(' | '));
+    assert(!titles.some((t) => /^\d+[.)]/.test(t)), 'numbering stripped');
+    const before = await frame.evaluate(() => window.scrollY);
+    await page.click('#outline .toc >> nth=-1');
+    await frame.waitForFunction((y) => window.scrollY > y + 50, before);
+    await frame.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => /Read/.test(document.querySelector('#list a.card[data-id="issue-9"] .badge') ? document.querySelector('#list a.card[data-id="issue-9"] .badge').textContent : ''), null, { timeout: 5000 }).catch(() => {});
+    await page.click('#tab-library');
+    await page.waitForFunction(() => document.querySelector('#list a.card[data-id="issue-9"] .badge').textContent === 'Read');
+    const fill = await page.evaluate(() => getComputedStyle(document.getElementById('progress-fill')).getPropertyValue('--p'));
+    assert(Number(fill) > 0.9, 'progress bar ' + fill);
+    await page.click('.chip[data-filter="unread"]');
+    assert(!(await page.$('#list a.card[data-id="issue-9"]')), 'read edition left out of Unread');
+    await context.close();
+  });
+
   if (shotsDir) {
     fs.mkdirSync(shotsDir, { recursive: true });
-    for (const [name, vp, theme, hash] of [
+    for (const [name, vp, theme, hash, then] of [
       ['connect-light', { width: 1280, height: 820 }, 'light', null],
       ['wide-light', { width: 1280, height: 820 }, 'light', '#issue-9'],
-      ['wide-dark', { width: 1280, height: 820 }, 'dark', '#spotlight-9'],
+      ['wide-dark-contents-right', { width: 1280, height: 820 }, 'dark', '#spotlight-9', async (p) => { await p.click('#dock'); await p.click('#tab-contents'); }],
+      ['wide-sepia-hidden', { width: 1280, height: 820 }, 'light', '#issue-9', async (p) => { await p.click('#side-toggle'); await p.click('#text-btn'); await p.click('[data-theme-choice="sepia"]'); }],
       ['phone-library', { width: 390, height: 800 }, 'light', ''],
-      ['phone-reader-dark', { width: 390, height: 800 }, 'dark', '#issue-9']
+      ['phone-reader-dark', { width: 390, height: 800 }, 'dark', '#issue-9'],
+      ['phone-drawer-dark', { width: 390, height: 800 }, 'dark', '#issue-9', async (p) => { await p.click('#side-toggle'); }]
     ]) {
       const { page, context } = await newPage({ viewport: vp, colorScheme: theme, deviceScaleFactor: 2 });
       if (hash === null) { await page.goto(app); await page.waitForTimeout(300); }
@@ -327,7 +441,8 @@ function eq(a, b, m) { if (a !== b) throw new Error((m || 'not equal') + ': ' + 
         await connect(page);
         await page.waitForSelector('#list a.card');
         if (hash) { await page.goto(app + hash); await waitReady(page); }
-        await page.waitForTimeout(400);
+        if (then) await then(page);
+        await page.waitForTimeout(500);
       }
       await page.screenshot({ path: path.join(shotsDir, name + '.png') });
       await context.close();

@@ -24,9 +24,40 @@
     return Promise.reject(new TypeError('The reader has no network'));
   };
 
+  function send(msg) { parentWin.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg), '*'); }
+
   window.DeskBridge = {
-    postMessage: function (s) { parentWin.postMessage(String(s), '*'); }
+    postMessage: function (s) {
+      send(String(s));
+      // Once the edition is in place, also send its outline (same rules as the app's EditionParser.buildOutline).
+      try { if (JSON.parse(s).t === 'ready') send({ t: 'outline', id: page && page.id, items: outline() }); } catch (e) { /* not JSON */ }
+    }
   };
+
+  function outline() {
+    var ed = document.getElementById('ed');
+    var items = [];
+    var first = ed.querySelector('[data-b]');
+    if (!first) return items;
+    var mast = ed.querySelector('header.mast h1');
+    items.push({ title: (mast && mast.textContent.trim()) || 'Overview', kind: 'overview', block: Number(first.getAttribute('data-b')) });
+    var hs = ed.querySelectorAll('h2.h2[data-b]');
+    for (var i = 0; i < hs.length && items.length < 80; i++) {
+      var h = hs[i];
+      var title = h.textContent.replace(/\s+/g, ' ').trim();
+      var kind = h.closest('.mcq, .quiz') ? 'quiz'
+        : (h.parentElement && h.parentElement.matches('section.deep')) ? 'deep'
+        : /^quick takes/i.test(title) ? 'quick'
+        : 'other';
+      items.push({ title: title.replace(/^\d+[.)]\s*/, '').slice(0, 200), kind: kind, block: Number(h.getAttribute('data-b')) });
+    }
+    return items;
+  }
+
+  // Ctrl+\ (or Cmd+\) toggles the library even while the edition has the keyboard.
+  window.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === '\\') { e.preventDefault(); send({ t: 'key', key: 'sidebar' }); }
+  });
 
   // reader.js says 'shell' before desk.js has run, so commands wait until every script on the page has.
   window.addEventListener('message', function (e) {
@@ -53,6 +84,7 @@
       case 'theme': R.setTheme(m.vars || {}); break;
       case 'fontSize': R.setFontSize(m.px); break;
       case 'measure': R.setMeasure(m.css); break;
+      case 'jump': if (Number.isInteger(m.block) && m.block >= 0) R.scrollToBlock(m.block); break;
     }
   }
 })();

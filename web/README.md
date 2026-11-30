@@ -39,6 +39,24 @@ Anyone with a digest can use the same link. Nothing changes in `DIGEST.md`, the 
   be read-only, limited to one repo and set to expire.
 - A hostile edition can still show misleading content inside its own frame. It can't reach anything outside it.
 
+## Layout
+
+As on the app's inner screen, the library sits beside the reader:
+
+- **Show or hide it** with the button at the top left or <kbd>Ctrl</kbd>+<kbd>\\</kbd> (also while the edition has
+  the keyboard).
+- **Resize it** by dragging its edge. Double-click the edge to reset; drag it almost shut to hide it. The edge
+  also takes the arrow keys.
+- **Move it** to the other side with the ⇄ button or the ⋯ menu.
+- It's sorted like the app's library: newest first, grouped by month, with the two newest months open and older ones
+  folded. Search (titles, papers, authors, subjects) and the filters show every match.
+- **Contents** lists the open edition's sections and marks the one you're in.
+- Editions count as read at 93%, as in the app. Progress and read marks stay in this browser, stored where the key
+  is stored.
+
+Width, side, visibility, theme, text size and line length are remembered in this browser. Below 840 px the library
+slides over the reader instead.
+
 ## Read-only for now
 
 Saving papers, written quizzes, the schedule and requests stay in the app. Multiple-choice quizzes work in the
@@ -56,7 +74,8 @@ NODE_PATH=$(npm root -g) node tools/web-reader-test/run.cjs [--shots <dir>]
 
 The test builds the site, serves it locally and fakes the GitHub API with the synthetic editions. It covers
 reading plus where the key goes and is kept, classic-key refusal, the sandboxed frame against a hostile
-edition, `frame.html` on its own, clickjacking and link handling.
+edition, `frame.html` on its own, clickjacking and link handling, as well as the sidebar (toggle, drag, sides,
+memory), month grouping, contents and read marks.
 
 The edition renderer is the app's own (`core/reader/src/main/assets/reader`), copied in at build time, so the
 app and the web always show an edition the same way. `frame.js` stands in for the app's `DeskBridge` and
